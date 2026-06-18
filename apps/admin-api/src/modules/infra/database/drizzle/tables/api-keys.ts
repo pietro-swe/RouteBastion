@@ -10,6 +10,8 @@ export const apiKeys = pgTable(
 			.notNull()
 			.references(() => customers.id),
 		keyHash: text("key_hash").notNull().unique(),
+		name: text("name").notNull(),
+		last4: text("last4").notNull(),
 
 		revokedAt: timestamp("revoked_at", {
 			mode: "date",
@@ -26,6 +28,11 @@ export const apiKeys = pgTable(
 		})
 			.defaultNow()
 			.notNull(),
+		modifiedAt: timestamp("modified_at", {
+			mode: "date",
+		})
+			.default(sql`NULL`)
+			.$type<Date | null>(),
 	},
 	(table) => [
 		index("idx_api_keys_customer_id").on(table.customerId),
