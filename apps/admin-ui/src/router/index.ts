@@ -7,6 +7,7 @@ export const routes = {
 	Dashboard: "/dashboard",
 	Admins: "/dashboard/admins",
 	Customers: "/dashboard/customers",
+	ApiKeys: "/dashboard/customers/:customerId/api-keys",
 } as const;
 
 const router = createRouter({
@@ -26,6 +27,11 @@ const router = createRouter({
 					name: "Customers",
 					component: () =>
 						import("@/modules/customers/views/CustomersView.vue"),
+				},
+				{
+					path: "customers/:customerId/api-keys",
+					name: "ApiKeys",
+					component: () => import("@/modules/api-keys/views/ApiKeysView.vue"),
 				},
 			],
 		},
