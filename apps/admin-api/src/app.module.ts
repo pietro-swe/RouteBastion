@@ -1,4 +1,5 @@
 import { AdminsModule } from "@Modules/admins/admins.module";
+import { ApiKeysModule } from "@Modules/api-keys/api-keys.module";
 import { CustomersModule } from "@Modules/customers/customers.module";
 import { DatabaseModule } from "@Modules/infra/database/database.module";
 import { ZodExceptionFilter } from "@Modules/infra/http/filters/zod-exception.filter";
@@ -18,6 +19,7 @@ import env from "./modules/config/env";
 		DatabaseModule,
 		AdminsModule,
 		CustomersModule,
+		ApiKeysModule,
 	],
 	providers: [
 		{
