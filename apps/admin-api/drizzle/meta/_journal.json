@@ -15,6 +15,13 @@
       "when": 1781722731576,
       "tag": "0001_flaky_jazinda",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1781823769005,
+      "tag": "0002_great_skin",
+      "breakpoints": true
     }
   ]
 }

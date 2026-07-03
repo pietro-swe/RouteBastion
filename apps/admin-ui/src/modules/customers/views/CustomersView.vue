@@ -9,6 +9,7 @@ import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
 import { onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import CustomerFormDialog from "@/modules/customers/components/CustomerFormDialog.vue";
 import DeleteCustomerDialog from "@/modules/customers/components/DeleteCustomerDialog.vue";
 import { useCustomersStore } from "@/modules/customers/stores/customers.store";
@@ -16,6 +17,7 @@ import { formatCnpj } from "@/shared/format/cnpj";
 import { formatDateBR } from "@/shared/format/date";
 
 const store = useCustomersStore();
+const router = useRouter();
 
 const searchTerm = ref("");
 const formVisible = ref(false);
@@ -55,6 +57,10 @@ function openEdit(customer: Customer) {
 function openDelete(customer: Customer) {
 	selectedCustomer.value = customer;
 	deleteVisible.value = true;
+}
+
+function openApiKeys(customer: Customer) {
+	router.push(`/dashboard/customers/${customer.id}/api-keys`);
 }
 </script>
 
@@ -117,6 +123,15 @@ function openDelete(customer: Customer) {
 			<Column header="">
 				<template #body="{ data }">
 					<div class="flex justify-end gap-2">
+						<Button
+							icon="pi pi-key"
+							severity="secondary"
+							text
+							rounded
+							aria-label="Chaves de API"
+							data-testid="api-keys"
+							@click="openApiKeys(data)"
+						/>
 						<Button
 							icon="pi pi-pencil"
 							severity="secondary"
