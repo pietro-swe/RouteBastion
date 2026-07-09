@@ -14,10 +14,8 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/db"
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/customer"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/health"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/optimization"
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/provider"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/env"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/httputils"
 
@@ -96,44 +94,6 @@ func (s *Server) registerRoutes() http.Handler {
 				"/sync",
 				optimization.OptimizeSyncHandler(s.Trace),
 			)
-		}
-
-		backoffice := v1.Group("/back-office")
-		{
-			customers := backoffice.Group("/customers")
-			{
-				customers.POST(
-					"/",
-					customer.CreateCustomerHandler(
-						s.EncryptionKey,
-						s.Trace,
-						s.DB,
-					),
-				)
-
-				customers.DELETE(
-					"/:customerId",
-					customer.DeleteCustomerHandler(s.Trace, s.DB),
-				)
-			}
-
-			providers := backoffice.Group("/providers")
-			{
-				providers.POST(
-					"/",
-					provider.CreateProviderHandler(s.DB),
-				)
-
-				// providers.PUT(
-				// 	"/:id",
-				// 	provider.UpdateProviderHandler(s.DB),
-				// )
-
-				// providers.DELETE(
-				// 	"/:id",
-				// 	provider.DeleteProviderHandler(s.DB),
-				// )
-			}
 		}
 	}
 
