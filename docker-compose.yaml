@@ -1,13 +1,9 @@
 name: "RouteBastion_Development"
 
 volumes:
-  admin_cache_data:
+  cache_data:
     driver: local
-  broker_cache_data:
-    driver: local
-  admin_db_data:
-    driver: local
-  broker_db_data:
+  db_data:
     driver: local
 
 services:
@@ -33,39 +29,6 @@ services:
       - /app/apps/admin-api/node_modules
       - /pnpm-store
 
-  admin-database:
-    image: dhi.io/postgres:18.1-alpine3.22-dev
-    container_name: "admin-database"
-    restart: always
-    ports:
-      - 5432:5432
-    environment:
-      - POSTGRES_USER=docker
-      - POSTGRES_PASSWORD=docker
-      - POSTGRES_DB=route_bastion_admin
-    healthcheck:
-      test: [ "CMD-SHELL", "sh -c 'pg_isready -U docker -d route_bastion_admin'" ]
-      interval: 5s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-    volumes:
-      - "admin_db_data:/var/lib/postgresql/data"
-
-  admin-cache:
-    image: redis:7.4.2
-    container_name: "admin-cache"
-    ports:
-      - 6379:6379
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-    volumes:
-      - "admin_cache_data:/data"
-
   #################################
   #           Broker              #
   #################################
@@ -86,39 +49,6 @@ services:
       - ./apps/broker:/app/apps/broker
       - /go/pkg/mod
       - /root/.cache/go-build
-
-  broker-database:
-    image: dhi.io/postgres:18.1-alpine3.22-dev
-    container_name: "broker-database"
-    restart: always
-    ports:
-      - 5433:5432
-    environment:
-      - POSTGRES_USER=docker
-      - POSTGRES_PASSWORD=docker
-      - POSTGRES_DB=route_bastion
-    healthcheck:
-      test: [ "CMD-SHELL", "sh -c 'pg_isready -U docker -d route_bastion'" ]
-      interval: 5s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-    volumes:
-      - "broker_db_data:/var/lib/postgresql/data"
-
-  broker-cache:
-    image: redis:7.4.2
-    container_name: "broker-cache"
-    ports:
-      - 6380:6379
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-    volumes:
-      - "broker_cache_data:/data"
 
   api-gateway:
     image: kong:3.9
@@ -144,21 +74,38 @@ services:
       - "8443:8443" # Proxy SSL (HTTPS)
       - "8444:8444" # API (Admin) (HTTPS)
 
-  migrations:
-    image: migrate/migrate
-    container_name: "migrations"
-    depends_on:
-      broker-database:
-        condition: service_healthy
+  #################################
+  #           Databases           #
+  #################################
+  database:
+    image: dhi.io/postgres:18.1-alpine3.22-dev
+    container_name: "database"
+    restart: always
+    ports:
+      - 5432:5432
+    environment:
+      - POSTGRES_USER=docker
+      - POSTGRES_PASSWORD=docker
+      - POSTGRES_DB=route_bastion
+    healthcheck:
+      test: ["CMD-SHELL", "sh -c 'pg_isready -U docker -d route_bastion'"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     volumes:
-      - "./apps/broker/sql/migrations:/migrations"
-    command:
-      [
-        "-path",
-        "migrations",
-        "-database",
-        "postgresql://docker:docker@broker-database:5432/route_bastion?sslmod\
-          e=disable&search_path=public",
-        "up",
-      ]
-    restart: on-failure
+      - "db_data:/var/lib/postgresql/data"
+
+  cache:
+    image: redis:7.4.2
+    container_name: "cache"
+    ports:
+      - 6379:6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    volumes:
+      - "cache_data:/data"
