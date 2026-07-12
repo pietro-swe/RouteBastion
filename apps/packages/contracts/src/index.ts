@@ -4,4 +4,6 @@ export * from "./admins.js";
 // biome-ignore lint/performance/noReExportAll: contracts package intentionally re-exports all schemas
 export * from "./api-keys.js";
 // biome-ignore lint/performance/noReExportAll: contracts package intentionally re-exports all schemas
+export * from "./auth.js";
+// biome-ignore lint/performance/noReExportAll: contracts package intentionally re-exports all schemas
 export * from "./customers.js";
