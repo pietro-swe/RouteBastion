@@ -28,8 +28,10 @@ import {
 import { Public } from "./decorators/public.decorator";
 import { AdminBlockedException } from "./exceptions/admin-blocked.exception";
 import { PasswordCreationPendingException } from "./exceptions/password-creation-pending.exception";
+import { ConfirmResetInput } from "./inputs/confirm-reset";
 import { LoginInput } from "./inputs/login";
 import { RefreshTokenInput } from "./inputs/refresh-token";
+import { RequestResetInput } from "./inputs/request-reset";
 import { ResendInviteInput } from "./inputs/resend-invite";
 import { SetPasswordInput } from "./inputs/set-password";
 import { MeOutput } from "./outputs/me";
@@ -130,6 +132,37 @@ export class AuthController {
 
 		if (error) {
 			throw new NotFoundException({ error: error.message });
+		}
+	}
+
+	@Post("password-reset/request")
+	@Public()
+	@Throttle({
+		default: {
+			limit: env.THROTTLE_LOGIN_LIMIT,
+			ttl: seconds(env.THROTTLE_LOGIN_TTL),
+		},
+	})
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiNoContentResponse({
+		description: "A reset email is sent when the account exists",
+	})
+	async requestReset(@Body() input: RequestResetInput): Promise<void> {
+		await this.service.requestReset(input.email);
+	}
+
+	@Post("password-reset/confirm")
+	@Public()
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiNoContentResponse({ description: "Password reset from a reset token" })
+	async confirmReset(@Body() input: ConfirmResetInput): Promise<void> {
+		const [error] = await this.service.confirmReset(
+			input.token,
+			input.password,
+		);
+
+		if (error) {
+			throw new BadRequestException({ error: error.message });
 		}
 	}
 }

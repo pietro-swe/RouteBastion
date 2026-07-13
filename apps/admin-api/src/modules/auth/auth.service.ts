@@ -1,7 +1,7 @@
 import { AdminsRepository } from "@Modules/admins/admins.repository";
 import type { Env } from "@Modules/config/env";
 import { EmailSender } from "@Modules/infra/email/email-sender";
-import { inviteEmail } from "@Modules/infra/email/templates";
+import { inviteEmail, resetEmail } from "@Modules/infra/email/templates";
 import { Result } from "@Types/result";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -123,6 +123,44 @@ export class AuthService {
 		}
 
 		await this.admins.setPassword(adminId, await hash(password));
+
+		return [null, undefined];
+	}
+
+	async requestReset(email: string): Promise<void> {
+		const admin = await this.admins.getByEmail(email);
+
+		if (!admin) {
+			return;
+		}
+
+		try {
+			const token = await this.tokens.issue(
+				"reset",
+				admin.id,
+				this.config.get("RESET_TTL"),
+			);
+			const url = `${this.config.get("ADMIN_UI_URL")}/auth/reset-password?token=${token}`;
+
+			await this.email.send(resetEmail(admin.email, url));
+		} catch {
+			// Swallow delivery failures so the response is identical whether or
+			// not the email exists (no account enumeration).
+		}
+	}
+
+	async confirmReset(
+		token: string,
+		password: string,
+	): Promise<Result<Error, void>> {
+		const [error, adminId] = await this.tokens.consume("reset", token);
+
+		if (error) {
+			return [error, null];
+		}
+
+		await this.admins.setPassword(adminId, await hash(password));
+		await this.sessions.revokeAllForAdmin(adminId);
 
 		return [null, undefined];
 	}

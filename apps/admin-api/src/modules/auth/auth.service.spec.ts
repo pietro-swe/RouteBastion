@@ -57,6 +57,7 @@ beforeEach(() => {
 		create: vi.fn().mockResolvedValue("refresh-token"),
 		rotate: vi.fn(),
 		revoke: vi.fn().mockResolvedValue(undefined),
+		revokeAllForAdmin: vi.fn().mockResolvedValue(undefined),
 	} as unknown as SessionStore;
 
 	tokens = {
@@ -302,5 +303,61 @@ describe("AuthService.setPassword", () => {
 
 		expect(error).toBeInstanceOf(TokenInvalidException);
 		expect(admins.setPassword).not.toHaveBeenCalled();
+	});
+});
+
+describe("AuthService.requestReset", () => {
+	it("issues a reset token and emails the link for a known account (AUTH-19)", async () => {
+		vi.mocked(admins.getByEmail).mockResolvedValue(makeAdmin());
+
+		await service.requestReset("ana@rb.io");
+
+		expect(tokens.issue).toHaveBeenCalledWith(
+			"reset",
+			"018f8c2a-0000-7000-8000-000000000000",
+			3600,
+		);
+		expect(email.send).toHaveBeenCalled();
+	});
+
+	it("does nothing for an unknown account (no enumeration) (AUTH-19)", async () => {
+		vi.mocked(admins.getByEmail).mockResolvedValue(null);
+
+		await service.requestReset("nobody@rb.io");
+
+		expect(tokens.issue).not.toHaveBeenCalled();
+		expect(email.send).not.toHaveBeenCalled();
+	});
+});
+
+describe("AuthService.confirmReset", () => {
+	it("stores the new password and revokes all sessions (AUTH-20)", async () => {
+		vi.mocked(tokens.consume).mockResolvedValue([null, "admin-1"]);
+		vi.mocked(hash).mockResolvedValue("new-hash");
+
+		const [error] = await service.confirmReset(
+			"reset-token",
+			"a-strong-pass-123",
+		);
+
+		expect(error).toBeNull();
+		expect(admins.setPassword).toHaveBeenCalledWith("admin-1", "new-hash");
+		expect(sessions.revokeAllForAdmin).toHaveBeenCalledWith("admin-1");
+	});
+
+	it("rejects an invalid/used reset token (AUTH-21)", async () => {
+		vi.mocked(tokens.consume).mockResolvedValue([
+			new TokenInvalidException(),
+			null,
+		]);
+
+		const [error] = await service.confirmReset(
+			"bad-token",
+			"a-strong-pass-123",
+		);
+
+		expect(error).toBeInstanceOf(TokenInvalidException);
+		expect(admins.setPassword).not.toHaveBeenCalled();
+		expect(sessions.revokeAllForAdmin).not.toHaveBeenCalled();
 	});
 });
