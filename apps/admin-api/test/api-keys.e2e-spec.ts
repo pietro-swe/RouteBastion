@@ -8,15 +8,17 @@ import { Pool } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { seedAdminAndLogin } from "./helpers/auth";
 
 let app: NestFastifyApplication;
 let pool: Pool;
+let agent: ReturnType<typeof request.agent>;
 
 const VALID_CNPJ = "11222333000181";
 const MISSING_ID = "018f8c2a-0000-7000-8000-0000000000ff";
 
 async function createCustomer(): Promise<string> {
-	const res = await request(app.getHttpServer())
+	const res = await agent
 		.post("/customers")
 		.send({ name: "Acme Ltda", businessIdentifier: VALID_CNPJ });
 
@@ -24,9 +26,7 @@ async function createCustomer(): Promise<string> {
 }
 
 function createKey(customerId: string, name = "Produção") {
-	return request(app.getHttpServer())
-		.post(`/customers/${customerId}/api-keys`)
-		.send({ name });
+	return agent.post(`/customers/${customerId}/api-keys`).send({ name });
 }
 
 beforeAll(async () => {
@@ -41,6 +41,9 @@ beforeAll(async () => {
 	await app.getHttpAdapter().getInstance().ready();
 
 	pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+	agent = request.agent(app.getHttpServer());
+	agent.set("Authorization", await seedAdminAndLogin(app, pool));
 });
 
 afterAll(async () => {
@@ -91,13 +94,9 @@ describe("api-keys e2e", () => {
 		const customerId = await createCustomer();
 		const active = await createKey(customerId, "Active");
 		const revoked = await createKey(customerId, "Revoked");
-		await request(app.getHttpServer()).delete(
-			`/customers/${customerId}/api-keys/${revoked.body.id}`,
-		);
+		await agent.delete(`/customers/${customerId}/api-keys/${revoked.body.id}`);
 
-		const list = await request(app.getHttpServer()).get(
-			`/customers/${customerId}/api-keys`,
-		);
+		const list = await agent.get(`/customers/${customerId}/api-keys`);
 
 		expect(list.status).toBe(200);
 		expect(list.body.customer).toMatchObject({
@@ -122,13 +121,11 @@ describe("api-keys e2e", () => {
 			await createKey(customerId, `Key ${i}`);
 		}
 
-		const first = await request(app.getHttpServer()).get(
-			`/customers/${customerId}/api-keys`,
-		);
+		const first = await agent.get(`/customers/${customerId}/api-keys`);
 		expect(first.body.items).toHaveLength(10);
 		expect(first.body.nextCursor).not.toBeNull();
 
-		const second = await request(app.getHttpServer())
+		const second = await agent
 			.get(`/customers/${customerId}/api-keys`)
 			.query({ cursor: first.body.nextCursor });
 		expect(second.body.items).toHaveLength(2);
@@ -139,13 +136,13 @@ describe("api-keys e2e", () => {
 		const customerId = await createCustomer();
 		const created = await createKey(customerId, "Old");
 
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.put(`/customers/${customerId}/api-keys/${created.body.id}`)
 			.send({ name: "New" });
 		expect(res.status).toBe(200);
 		expect(res.body.name).toBe("New");
 
-		const missing = await request(app.getHttpServer())
+		const missing = await agent
 			.put(`/customers/${customerId}/api-keys/${MISSING_ID}`)
 			.send({ name: "X" });
 		expect(missing.status).toBe(404);
@@ -155,7 +152,7 @@ describe("api-keys e2e", () => {
 		const customerId = await createCustomer();
 		const created = await createKey(customerId, "Temp");
 
-		const del = await request(app.getHttpServer()).delete(
+		const del = await agent.delete(
 			`/customers/${customerId}/api-keys/${created.body.id}`,
 		);
 		expect(del.status).toBe(204);
@@ -166,7 +163,7 @@ describe("api-keys e2e", () => {
 		);
 		expect(rows[0].revoked_at).not.toBeNull();
 
-		const again = await request(app.getHttpServer()).delete(
+		const again = await agent.delete(
 			`/customers/${customerId}/api-keys/${created.body.id}`,
 		);
 		expect(again.status).toBe(404);
