@@ -43,7 +43,7 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 - ✅ **Phase 7** (T26): 7802a5d (drop cache-manager/keyv).
 - ✅ **Verifier PASS**: 22/22 ACs, 306 testes, 7/7 mutantes mortos (`validation.md`). Único gap L-001 (AUTH-04 msg) fechado em 034c739. **Feature 100% completa e verificada.**
 
-**Restante:** push da branch atualizada + marcar draft PR #5 como ready (com OK do usuário).
+**✅ CONCLUÍDO:** branch pushada; **PR #5 marcada ready for review** (2026-07-13). Feature `admin-auth` entregue e verificada — aguardando review/merge.
 
 **Fixes de infra do frontend:** polyfill de localStorage no `src/test/setup.ts` (Node 26 tem localStorage nativo quebrado que sombreia o jsdom); ky 2.0.2 usa hooks com objeto `state` (`{request}`/`{response}`) e opção `prefix` (não prefixUrl); seletor de teste do Password via `[data-testid="pwd-field"] input` (evita "password" no seletor, que dispara noSecrets).
 
