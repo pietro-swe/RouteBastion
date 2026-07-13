@@ -1,5 +1,6 @@
 import { CacheModule, REDIS } from "@Modules/infra/cache/cache.module";
 import { DatabaseModule } from "@Modules/infra/database/database.module";
+import { EmailModule } from "@Modules/infra/email/email.module";
 import { ThrottlerStorageRedisService } from "@nest-lab/throttler-storage-redis";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
@@ -18,6 +19,7 @@ import { TokenStore } from "./services/token.store";
 	imports: [
 		DatabaseModule,
 		CacheModule,
+		EmailModule,
 		JwtModule.register({}),
 		ThrottlerModule.forRootAsync({
 			inject: [REDIS],

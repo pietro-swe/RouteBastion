@@ -1,12 +1,14 @@
 import { env } from "@Modules/config/env";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
+	BadRequestException,
 	Body,
 	Controller,
 	ForbiddenException,
 	Get,
 	HttpCode,
 	HttpStatus,
+	NotFoundException,
 	Post,
 	UnauthorizedException,
 } from "@nestjs/common";
@@ -28,6 +30,8 @@ import { AdminBlockedException } from "./exceptions/admin-blocked.exception";
 import { PasswordCreationPendingException } from "./exceptions/password-creation-pending.exception";
 import { LoginInput } from "./inputs/login";
 import { RefreshTokenInput } from "./inputs/refresh-token";
+import { ResendInviteInput } from "./inputs/resend-invite";
+import { SetPasswordInput } from "./inputs/set-password";
 import { MeOutput } from "./outputs/me";
 import { TokenPairOutput } from "./outputs/token-pair";
 
@@ -104,6 +108,29 @@ export class AuthController {
 		}
 
 		return me;
+	}
+
+	@Post("set-password")
+	@Public()
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiNoContentResponse({ description: "Password set from an invite token" })
+	async setPassword(@Body() input: SetPasswordInput): Promise<void> {
+		const [error] = await this.service.setPassword(input.token, input.password);
+
+		if (error) {
+			throw new BadRequestException({ error: error.message });
+		}
+	}
+
+	@Post("invite/resend")
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiNoContentResponse({ description: "Invite email re-sent" })
+	async resendInvite(@Body() input: ResendInviteInput): Promise<void> {
+		const [error] = await this.service.sendInvite(input.adminId);
+
+		if (error) {
+			throw new NotFoundException({ error: error.message });
+		}
 	}
 }
 
