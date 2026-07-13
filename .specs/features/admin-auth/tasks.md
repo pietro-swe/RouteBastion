@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/admin-auth/design.md`
-**Status**: Draft
+**Status**: Done — all 26 tasks committed; Verifier PASS (see `validation.md`).
 
 ---
 

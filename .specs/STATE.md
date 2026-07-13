@@ -37,9 +37,15 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 - ✅ **Phase 4** (T14–T16) inline: 2ae9dbe, 095b57c, 1c946b2.
 - ✅ **Phase 5** (T17 reset): e4f94ab. **Backend de auth COMPLETO (AUTH-01..22)**: unit 87 · e2e 60 · tsc 0.
 
-**⏸️ PAUSADO** (2026-07-13, fim da Phase 5) aguardando reset da janela de uso de 5h. **Draft PR** aberto para revisão incremental do backend; merge só quando a feature estiver 100% pronta. Retomar com "resume work".
+**Execute COMPLETO** (todas as 26 tasks). Draft PR #5 aberto.
 
-- ⏭️ **Próximo: Phase 6** (frontend admin-ui, T18–T25) → Phase 7 (T26 cleanup). Frontend **NÃO precisa de Docker** → candidato a sub-agents.
+- ✅ **Phase 6** (frontend, retomada inline): c46f6cc (tokens+ky hooks), 57e73b4 (auth service), 71f23b7 (Auth store), 5dbdbc3/a6adab2/69a2983/c169159 (4 views), 019103a (router guard+hydrate). admin-ui: 30 files / 101 testes.
+- ✅ **Phase 7** (T26): 7802a5d (drop cache-manager/keyv).
+- ✅ **Verifier PASS**: 22/22 ACs, 306 testes, 7/7 mutantes mortos (`validation.md`). Único gap L-001 (AUTH-04 msg) fechado em 034c739. **Feature 100% completa e verificada.**
+
+**Restante:** push da branch atualizada + marcar draft PR #5 como ready (com OK do usuário).
+
+**Fixes de infra do frontend:** polyfill de localStorage no `src/test/setup.ts` (Node 26 tem localStorage nativo quebrado que sombreia o jsdom); ky 2.0.2 usa hooks com objeto `state` (`{request}`/`{response}`) e opção `prefix` (não prefixUrl); seletor de teste do Password via `[data-testid="pwd-field"] input` (evita "password" no seletor, que dispara noSecrets).
 
 **Notas frontend (Phase 6) — padrões já reconhecidos:**
 - Gate: `pnpm --filter admin-ui test:unit -- run` (Vitest+jsdom). Test setup: `src/test/setup.ts` (polyfills matchMedia/ResizeObserver).
