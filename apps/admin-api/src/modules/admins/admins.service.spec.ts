@@ -1,3 +1,4 @@
+import type { AuthService } from "@Modules/auth/auth.service";
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
 import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +32,14 @@ function makeRepo(): AdminsRepository {
 		update: vi.fn(),
 		delete: vi.fn(),
 		setStatus: vi.fn(),
+		setPassword: vi.fn(),
 	} as unknown as AdminsRepository;
+}
+
+function makeAuth(): AuthService {
+	return {
+		sendInvite: vi.fn().mockResolvedValue([null, undefined]),
+	} as unknown as AuthService;
 }
 
 describe("AdminsService.create", () => {
@@ -40,7 +48,7 @@ describe("AdminsService.create", () => {
 
 	beforeEach(() => {
 		repo = makeRepo();
-		service = new AdminsService(repo);
+		service = new AdminsService(repo, makeAuth());
 	});
 
 	it("rejects a duplicate email with AlreadyExistsException", async () => {
@@ -55,6 +63,43 @@ describe("AdminsService.create", () => {
 		expect(output).toBeNull();
 		expect(error).toBeInstanceOf(AlreadyExistsException);
 		expect(repo.create).not.toHaveBeenCalled();
+	});
+
+	it("sends an invite email after creating the admin (AUTH-14)", async () => {
+		const localRepo = makeRepo();
+		const localAuth = makeAuth();
+		vi.mocked(localRepo.getByEmail).mockResolvedValue(null);
+		vi.mocked(localRepo.create).mockResolvedValue(makeAdmin());
+		const localService = new AdminsService(localRepo, localAuth);
+
+		await localService.create({
+			name: "Ana",
+			email: "ana@rb.io",
+			birthDate: "1990-04-12",
+		});
+
+		expect(localAuth.sendInvite).toHaveBeenCalledWith(
+			"018f8c2a-0000-7000-8000-000000000000",
+		);
+	});
+
+	it("still creates the admin when the invite email fails (AUTH-17)", async () => {
+		const localRepo = makeRepo();
+		const localAuth = {
+			sendInvite: vi.fn().mockRejectedValue(new Error("smtp down")),
+		} as unknown as AuthService;
+		vi.mocked(localRepo.getByEmail).mockResolvedValue(null);
+		vi.mocked(localRepo.create).mockResolvedValue(makeAdmin());
+		const localService = new AdminsService(localRepo, localAuth);
+
+		const [error, output] = await localService.create({
+			name: "Ana",
+			email: "ana@rb.io",
+			birthDate: "1990-04-12",
+		});
+
+		expect(error).toBeNull();
+		expect(output).not.toBeNull();
 	});
 
 	it("creates an admin without a password and maps the output", async () => {
@@ -93,7 +138,7 @@ describe("AdminsService.list", () => {
 
 	beforeEach(() => {
 		repo = makeRepo();
-		service = new AdminsService(repo);
+		service = new AdminsService(repo, makeAuth());
 	});
 
 	it("asks the repository for 10 items and forwards the search term", async () => {
@@ -141,7 +186,7 @@ describe("AdminsService.update", () => {
 
 	beforeEach(() => {
 		repo = makeRepo();
-		service = new AdminsService(repo);
+		service = new AdminsService(repo, makeAuth());
 	});
 
 	const input = {
@@ -226,7 +271,7 @@ describe("AdminsService.block / unblock", () => {
 
 	beforeEach(() => {
 		repo = makeRepo();
-		service = new AdminsService(repo);
+		service = new AdminsService(repo, makeAuth());
 	});
 
 	it("blocks an existing admin", async () => {
@@ -272,7 +317,7 @@ describe("AdminsService.delete", () => {
 
 	beforeEach(() => {
 		repo = makeRepo();
-		service = new AdminsService(repo);
+		service = new AdminsService(repo, makeAuth());
 	});
 
 	it("returns NotFoundException for a missing admin", async () => {

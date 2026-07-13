@@ -5,13 +5,24 @@ import {
 import { Test } from "@nestjs/testing";
 import { Pool } from "pg";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { AppModule } from "../src/app.module";
+import { EmailSender } from "../src/modules/infra/email/email-sender";
+import type { FakeEmailSender } from "../src/modules/infra/email/fake-email-sender";
 import { seedAdminAndLogin } from "./helpers/auth";
 
 let app: NestFastifyApplication;
 let pool: Pool;
 let agent: ReturnType<typeof request.agent>;
+let emails: FakeEmailSender;
 
 function createAdmin(overrides: Record<string, unknown> = {}) {
 	return agent.post("/admins").send({
@@ -37,6 +48,7 @@ beforeAll(async () => {
 
 	agent = request.agent(app.getHttpServer());
 	agent.set("Authorization", await seedAdminAndLogin(app, pool));
+	emails = app.get(EmailSender) as FakeEmailSender;
 });
 
 afterAll(async () => {
@@ -46,6 +58,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await pool.query("TRUNCATE admins RESTART IDENTITY CASCADE");
+	emails.sent.length = 0;
 });
 
 describe("admins e2e", () => {
@@ -190,5 +203,25 @@ describe("admins e2e", () => {
 
 		const again = await agent.delete(`/admins/${id}`);
 		expect(again.status).toBe(404);
+	});
+
+	it("sends an invite email when an admin is created (AUTH-14)", async () => {
+		const res = await createAdmin({ email: "invitee@rb.io" });
+
+		expect(res.status).toBe(201);
+		expect(emails.sent.some((message) => message.to === "invitee@rb.io")).toBe(
+			true,
+		);
+	});
+
+	it("still creates the admin when the invite email fails (AUTH-17)", async () => {
+		const spy = vi
+			.spyOn(emails, "send")
+			.mockRejectedValueOnce(new Error("smtp down"));
+
+		const res = await createAdmin({ email: "resilient@rb.io" });
+
+		expect(res.status).toBe(201);
+		spy.mockRestore();
 	});
 });
