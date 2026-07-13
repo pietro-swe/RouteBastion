@@ -158,4 +158,20 @@ describe("auth e2e", () => {
 
 		expect(res.status).toBe(401);
 	});
+
+	it("rate-limits repeated login attempts with 429 (AUTH-05)", async () => {
+		const { email } = await seedAdmin();
+
+		let blocked = false;
+		for (let attempt = 0; attempt < 12; attempt++) {
+			// biome-ignore lint/performance/noAwaitInLoops: attempts must be sequential to trip the per-email limiter
+			const res = await login(email, "wrong-on-purpose");
+			if (res.status === 429) {
+				blocked = true;
+				break;
+			}
+		}
+
+		expect(blocked).toBe(true);
+	});
 });

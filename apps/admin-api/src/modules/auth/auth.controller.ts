@@ -1,3 +1,4 @@
+import { env } from "@Modules/config/env";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	Body,
@@ -15,6 +16,7 @@ import {
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { seconds, Throttle } from "@nestjs/throttler";
 import { ZodResponse } from "nestjs-zod";
 import { AuthService } from "./auth.service";
 import {
@@ -36,6 +38,12 @@ export class AuthController {
 
 	@Post("login")
 	@Public()
+	@Throttle({
+		default: {
+			limit: env.THROTTLE_LOGIN_LIMIT,
+			ttl: seconds(env.THROTTLE_LOGIN_TTL),
+		},
+	})
 	@HttpCode(HttpStatus.OK)
 	@ZodResponse({
 		status: HttpStatus.OK,
