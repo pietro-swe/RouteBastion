@@ -13,6 +13,8 @@ import { hash } from "../src/modules/auth/services/password";
 let app: NestFastifyApplication;
 let pool: Pool;
 
+const INVITE_HINT = /invite/i;
+
 async function seedAdmin(
 	overrides: { status?: string; pending?: boolean; password?: string } = {},
 ): Promise<{ email: string; password: string }> {
@@ -93,12 +95,15 @@ describe("auth e2e", () => {
 		expect(res.status).toBe(403);
 	});
 
-	it("rejects a password-pending admin (AUTH-04)", async () => {
+	it("rejects a password-pending admin and points to the invite (AUTH-04)", async () => {
 		const { email } = await seedAdmin({ pending: true });
 
 		const res = await login(email, "whatever-password");
 
 		expect(res.status).toBe(401);
+		// Distinct from an AUTH-02 invalid-credentials 401: it must guide the
+		// admin to the invite link rather than read as a bad password.
+		expect(res.body.error).toMatch(INVITE_HINT);
 	});
 
 	it("rotates the refresh token; replaying the old one is rejected (AUTH-06/AUTH-07)", async () => {
