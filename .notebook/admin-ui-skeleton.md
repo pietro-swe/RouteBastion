@@ -1,17 +1,17 @@
-# admin-ui Skeleton
-> Vue 3 admin panel — scaffolded, mostly unwired
+# admin-ui (wired)
+> Vue 3 admin panel — dashboard CRUD + auth flow both live
 
 Stack: Vue 3 + Vite + PrimeVue (Aura theme, `inputVariant: filled`, ripple) + Pinia + Vue Router + Tailwind v4 + ky (HTTP) + Zod.
 Entry: `src/main.ts` — registers Pinia, router, PrimeVue. Mounts `#app`.
 
-State (what's actually wired vs not):
-- Router `src/router/index.ts`: `routes: []` is **empty** — no routes registered yet. A `routes` const map (Login=`/auth`, ForgotPassword, Dashboard) is exported but unused.
-- Auth store `src/shared/stores/auth.ts`: `defineStore("Auth", () => {})` — empty body.
-- `src/@types/user.ts`: `User = { id, name, email, birthDate }` (no password/status/flags).
-- Scaffolded but EMPTY dirs: `src/modules/auth/{pages,layout}` (no files).
+Structure: feature-module layout `src/modules/<x>/{views,stores}` + `src/shared/`. Three modules built: **admins**, **customers**, **api-keys** — each with a `*View.vue` + a Pinia store + specs. Consumes shared Zod contracts from `apps/packages/contracts`.
 
-Tests: Vitest + @vue/test-utils + jsdom. Currently only `src/__tests__/App.spec.ts`.
+Router `src/router/index.ts`: WIRED. `DashboardLayout` with nested children `admins`, `customers`, `customers/:customerId/api-keys`. Auth routes now registered (`/auth`, `/auth/set-password`, `/forgot-password`, `/auth/reset-password`) with a `beforeEach` guard reading `meta.requiresAuth`/`guestOnly` (pure `resolveNavigation()`).
 
-Planned: `/admins` admin screen with cursor pagination, name search, create/edit/block/delete via modals — see `.specs/features/admin-users-crud/`. Will consume shared contracts from `apps/packages/contracts` (not yet created).
+Auth flow (delivered on `feat/admin-auth`): store `src/shared/stores/auth.ts` (Pinia setup store, localStorage-persisted, `hydrate()` on boot from `main.ts`); HTTP in `src/shared/http/client.ts` — `http` (bearer + 401→refresh→retry-once) and `authHttp` (bare, public auth calls); views `src/modules/auth/views/{Login,SetPassword,ForgotPassword,ResetPassword}View.vue`. Full flow → [[auth-flow]].
 
-Updated: 2026-06-15
+⚠ admin-ui gotchas (from auth work): ky is **2.0.2** — hooks take a state object (`{request}`), option is `prefix` not `prefixUrl`. Node 26's experimental global `localStorage` breaks tests → in-memory polyfill in `src/test/setup.ts`. See [[auth-flow]] Gotchas.
+
+Tests: Vitest + @vue/test-utils + jsdom. ~30 spec files (view + store + http specs).
+
+Updated: 2026-07-14

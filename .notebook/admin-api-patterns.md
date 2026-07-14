@@ -13,12 +13,16 @@ Module pattern (canonical example = `modules/admins/`):
 - **Domain exceptions**: `src/shared/exceptions/` (AlreadyExistsException, NotFoundException) — plain Errors, translated to HTTP at controller (ConflictException, NotFoundException).
 
 Global providers (app.module.ts): APP_PIPE=ZodValidationPipe, APP_INTERCEPTOR=ZodSerializerInterceptor, APP_FILTER=ZodExceptionFilter (`infra/http/filters/`).
+Two global `APP_GUARD`s live in `modules/auth/auth.module.ts` (not app.module): `JwtAuthGuard` (bearer, secure-by-default, `@Public()` opt-out) + `LoginThrottlerGuard`. So every route is authed unless `@Public()`. See [[auth-flow]].
 
 DB layer: Drizzle + node-postgres `Pool`. `infra/database/drizzle/drizzle.service.ts` opens pool from `DATABASE_URL` on `onModuleInit`. Tables in `drizzle/tables/*`, aggregated in `drizzle/schema.ts`. Migrations dir `drizzle/`, drizzle-kit config `drizzle.config.ts` (snake_case casing). ⚠ schema not passed to drizzle() — see [[drizzle-schema-not-wired]]
+
+Redis layer: `infra/cache/cache.module.ts` — `@Global`, exports the `REDIS` ioredis provider (quit on destroy). Auth (sessions/tokens) + the throttler storage share this one client. AD-004.
+Email layer: `infra/email/` — `EmailSender` port, Resend adapter (prod) / Fake (dev+e2e) by NODE_ENV.
 
 Path aliases (`tsconfig.json`): `@Types`, `@Shared`, `@Modules`, `@Infra`, `@DB`, `@HTTP`.
 Tests: Vitest (`vitest.config.ts`); e2e via `vitest.e2e.config.ts` (supertest, `*.e2e-spec.ts`).
 
-Current state: admins module = create + delete only. `auth/` module dirs exist but are EMPTY. CRUD expansion specced in `.specs/features/admin-users-crud/`.
+Current state: admins CRUD live; **`auth/` module now fully built** (JWT login/refresh/logout, invite+set-password, password reset) — see [[auth-flow]]. Feature delivered on `feat/admin-auth` (PR #5), spec in `.specs/features/admin-auth/`.
 
-Updated: 2026-06-15
+Updated: 2026-07-14
