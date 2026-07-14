@@ -2,6 +2,7 @@ import type { Env } from "@Modules/config/env";
 import type { ConfigService } from "@nestjs/config";
 import { Redis } from "ioredis";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { TokenService } from "../services/token";
 import { SessionStore } from "./session.store";
 
 const redis = new Redis({
@@ -14,7 +15,7 @@ function makeStore(absoluteTtl = 2592000): SessionStore {
 		get: (key: string) => (key === "REFRESH_IDLE_TTL" ? 604800 : absoluteTtl),
 	} as unknown as ConfigService<Env, true>;
 
-	return new SessionStore(redis, config);
+	return new SessionStore(redis, config, new TokenService());
 }
 
 const store = makeStore();

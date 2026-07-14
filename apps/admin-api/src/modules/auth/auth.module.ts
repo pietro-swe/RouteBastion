@@ -12,6 +12,7 @@ import { AuthService } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { LoginThrottlerGuard } from "./guards/login-throttler.guard";
 import { AccessTokenService } from "./services/access-token";
+import { TokenService } from "./services/token";
 import { SessionStore } from "./stores/session.store";
 import { TokenStore } from "./stores/token.store";
 
@@ -33,6 +34,7 @@ import { TokenStore } from "./stores/token.store";
 	providers: [
 		AuthService,
 		AccessTokenService,
+		TokenService,
 		SessionStore,
 		TokenStore,
 		{ provide: APP_GUARD, useClass: JwtAuthGuard },

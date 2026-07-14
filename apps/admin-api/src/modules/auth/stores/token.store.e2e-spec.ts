@@ -1,6 +1,7 @@
 import { Redis } from "ioredis";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { TokenInvalidException } from "../exceptions/token-invalid.exception";
+import { TokenService } from "../services/token";
 import { TokenStore } from "./token.store";
 
 const redis = new Redis({
@@ -8,7 +9,7 @@ const redis = new Redis({
 	port: Number(process.env.REDIS_PORT),
 });
 
-const store = new TokenStore(redis);
+const store = new TokenStore(redis, new TokenService());
 
 beforeEach(async () => {
 	await redis.flushall();

@@ -3,13 +3,9 @@ import { Result } from "@Types/result";
 import { Inject, Injectable } from "@nestjs/common";
 import { Redis } from "ioredis";
 import { TokenInvalidException } from "../exceptions/token-invalid.exception";
-import { generate, hashToken } from "../services/token";
+import { TokenService } from "../services/token";
 
 export type TokenKind = "invite" | "reset";
-
-function keyFor(kind: TokenKind, tokenHash: string): string {
-	return `authtok:${kind}:${tokenHash}`;
-}
 
 /**
  * Stores single-use invite/reset tokens in Redis, hashed at rest, with a
@@ -17,17 +13,20 @@ function keyFor(kind: TokenKind, tokenHash: string): string {
  */
 @Injectable()
 export class TokenStore {
-	constructor(@Inject(REDIS) private readonly redis: Redis) {}
+	constructor(
+		@Inject(REDIS) private readonly redis: Redis,
+		private readonly tokens: TokenService,
+	) {}
 
 	async issue(
 		kind: TokenKind,
 		adminId: string,
 		ttlSeconds: number,
 	): Promise<string> {
-		const token = generate();
+		const token = this.tokens.generate();
 
 		await this.redis.set(
-			keyFor(kind, hashToken(token)),
+			this.keyFor(kind, this.tokens.hash(token)),
 			adminId,
 			"EX",
 			ttlSeconds,
@@ -40,12 +39,18 @@ export class TokenStore {
 		kind: TokenKind,
 		token: string,
 	): Promise<Result<TokenInvalidException, string>> {
-		const adminId = await this.redis.getdel(keyFor(kind, hashToken(token)));
+		const adminId = await this.redis.getdel(
+			this.keyFor(kind, this.tokens.hash(token)),
+		);
 
 		if (adminId === null) {
 			return [new TokenInvalidException(), null];
 		}
 
 		return [null, adminId];
+	}
+
+	private keyFor(kind: TokenKind, tokenHash: string): string {
+		return `authtok:${kind}:${tokenHash}`;
 	}
 }

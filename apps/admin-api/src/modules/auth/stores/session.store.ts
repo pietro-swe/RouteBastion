@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Redis } from "ioredis";
-import { generate, hashToken } from "../services/token";
+import { TokenService } from "../services/token";
 
 export interface RotatedSession {
 	refreshToken: string;
@@ -45,16 +45,17 @@ export class SessionStore {
 	constructor(
 		@Inject(REDIS) private readonly redis: Redis,
 		private readonly configService: ConfigService<Env, true>,
+		private readonly tokens: TokenService,
 	) {}
 
 	async create(adminId: string): Promise<string> {
 		const familyId = randomUUID();
-		const token = generate();
+		const token = this.tokens.generate();
 		const idleTtl = this.configService.get("REFRESH_IDLE_TTL");
 		const absoluteTtl = this.configService.get("REFRESH_ABSOLUTE_TTL");
 		const session = {
 			adminId,
-			currentHash: hashToken(token),
+			currentHash: this.tokens.hash(token),
 			absoluteExpiresAt: Date.now() + absoluteTtl * 1000,
 		};
 
@@ -70,13 +71,13 @@ export class SessionStore {
 	}
 
 	async rotate(token: string): Promise<Result<Error, RotatedSession>> {
-		const newToken = generate();
+		const newToken = this.tokens.generate();
 
 		const [status, adminId] = (await this.redis.eval(
 			ROTATE_LUA,
 			0,
-			hashToken(token),
-			hashToken(newToken),
+			this.tokens.hash(token),
+			this.tokens.hash(newToken),
 			String(this.configService.get("REFRESH_IDLE_TTL")),
 			String(Date.now()),
 		)) as [string, string?];
@@ -89,7 +90,7 @@ export class SessionStore {
 	}
 
 	async revoke(token: string): Promise<void> {
-		const familyId = await this.redis.get(`authrt:${hashToken(token)}`);
+		const familyId = await this.redis.get(`authrt:${this.tokens.hash(token)}`);
 
 		if (familyId === null) {
 			return;
