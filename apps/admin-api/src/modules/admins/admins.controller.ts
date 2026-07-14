@@ -61,7 +61,7 @@ export class AdminsController {
 		type: ListAdminsOutput,
 		description: "Paginated list of admins",
 	})
-	async list(@Query() query: ListAdminsQuery): Promise<ListAdminsOutput> {
+	list(@Query() query: ListAdminsQuery): Promise<ListAdminsOutput> {
 		return this.service.list(query);
 	}
 

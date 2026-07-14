@@ -2,16 +2,19 @@ import { CustomersRepository } from "@Modules/customers/customers.repository";
 import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiKey } from "./@types";
+import type { ApiKeyTokenService } from "./api-key-token";
 import { ApiKeysRepository } from "./api-keys.repository";
 import { ApiKeysService } from "./api-keys.service";
 
-vi.mock("./api-key-token", () => ({
-	generateApiKey: () => ({
-		token: "rb_secret-token",
-		keyHash: "sha256hash",
-		last4: "oken",
-	}),
-}));
+function makeApiKeyToken(): ApiKeyTokenService {
+	return {
+		generate: () => ({
+			token: "rb_secret-token",
+			keyHash: "sha256hash",
+			last4: "oken",
+		}),
+	} as unknown as ApiKeyTokenService;
+}
 
 const CUSTOMER_ID = "018f8c2a-0000-7000-8000-0000000000c0";
 const KEY_ID = "018f8c2a-0000-7000-8000-0000000000a0";
@@ -59,7 +62,11 @@ describe("ApiKeysService.create", () => {
 	});
 
 	it("returns NotFoundException when the customer does not exist", async () => {
-		const service = new ApiKeysService(repo, makeCustomers(false));
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(false),
+			makeApiKeyToken(),
+		);
 
 		const [error, output] = await service.create(CUSTOMER_ID, { name: "CI" });
 
@@ -70,7 +77,11 @@ describe("ApiKeysService.create", () => {
 
 	it("generates a key and returns the one-time secret", async () => {
 		vi.mocked(repo.create).mockResolvedValue(makeApiKey({ name: "CI" }));
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error, output] = await service.create(CUSTOMER_ID, { name: "CI" });
 
@@ -93,7 +104,11 @@ describe("ApiKeysService.create", () => {
 
 describe("ApiKeysService.list", () => {
 	it("returns NotFoundException when the customer is missing", async () => {
-		const service = new ApiKeysService(makeRepo(), makeCustomers(false));
+		const service = new ApiKeysService(
+			makeRepo(),
+			makeCustomers(false),
+			makeApiKeyToken(),
+		);
 
 		const [error] = await service.list(CUSTOMER_ID, {});
 
@@ -106,7 +121,11 @@ describe("ApiKeysService.list", () => {
 			items: [makeApiKey({ revokedAt: new Date("2026-06-18T13:00:00.000Z") })],
 			nextCursor: null,
 		});
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error, output] = await service.list(CUSTOMER_ID, {});
 
@@ -121,7 +140,11 @@ describe("ApiKeysService.update", () => {
 	it("returns NotFoundException when the key does not exist", async () => {
 		const repo = makeRepo();
 		vi.mocked(repo.getByID).mockResolvedValue(null);
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error] = await service.update(CUSTOMER_ID, KEY_ID, { name: "Novo" });
 
@@ -138,7 +161,11 @@ describe("ApiKeysService.update", () => {
 				modifiedAt: new Date("2026-06-18T14:00:00.000Z"),
 			}),
 		);
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error, output] = await service.update(CUSTOMER_ID, KEY_ID, {
 			name: "Novo",
@@ -156,7 +183,11 @@ describe("ApiKeysService.revoke", () => {
 		vi.mocked(repo.getByID).mockResolvedValue(
 			makeApiKey({ revokedAt: new Date("2026-06-18T13:00:00.000Z") }),
 		);
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error] = await service.revoke(CUSTOMER_ID, KEY_ID);
 
@@ -167,7 +198,11 @@ describe("ApiKeysService.revoke", () => {
 	it("revokes an active key", async () => {
 		const repo = makeRepo();
 		vi.mocked(repo.getByID).mockResolvedValue(makeApiKey());
-		const service = new ApiKeysService(repo, makeCustomers());
+		const service = new ApiKeysService(
+			repo,
+			makeCustomers(),
+			makeApiKeyToken(),
+		);
 
 		const [error, value] = await service.revoke(CUSTOMER_ID, KEY_ID);
 

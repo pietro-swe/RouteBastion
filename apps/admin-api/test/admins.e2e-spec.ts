@@ -5,21 +5,32 @@ import {
 import { Test } from "@nestjs/testing";
 import { Pool } from "pg";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { AppModule } from "../src/app.module";
+import { EmailSender } from "../src/modules/infra/email/email-sender";
+import type { FakeEmailSender } from "../src/modules/infra/email/fake-email-sender";
+import { seedAdminAndLogin } from "./helpers/auth";
 
 let app: NestFastifyApplication;
 let pool: Pool;
+let agent: ReturnType<typeof request.agent>;
+let emails: FakeEmailSender;
 
 function createAdmin(overrides: Record<string, unknown> = {}) {
-	return request(app.getHttpServer())
-		.post("/admins")
-		.send({
-			name: "Ana Lima",
-			email: `ana-${Math.random().toString(36).slice(2)}@rb.io`,
-			birthDate: "1990-04-12",
-			...overrides,
-		});
+	return agent.post("/admins").send({
+		name: "Ana Lima",
+		email: `ana-${Math.random().toString(36).slice(2)}@rb.io`,
+		birthDate: "1990-04-12",
+		...overrides,
+	});
 }
 
 beforeAll(async () => {
@@ -34,6 +45,10 @@ beforeAll(async () => {
 	await app.getHttpAdapter().getInstance().ready();
 
 	pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+	agent = request.agent(app.getHttpServer());
+	agent.set("Authorization", await seedAdminAndLogin(app, pool));
+	emails = app.get(EmailSender) as FakeEmailSender;
 });
 
 afterAll(async () => {
@@ -43,6 +58,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await pool.query("TRUNCATE admins RESTART IDENTITY CASCADE");
+	emails.sent.length = 0;
 });
 
 describe("admins e2e", () => {
@@ -71,7 +87,7 @@ describe("admins e2e", () => {
 	});
 
 	it("rejects invalid input with 422", async () => {
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.post("/admins")
 			.send({ name: "", email: "nope", birthDate: "12/04/1990" });
 
@@ -84,12 +100,12 @@ describe("admins e2e", () => {
 			await createAdmin({ name: `Admin ${i}`, email: `a${i}@rb.io` });
 		}
 
-		const first = await request(app.getHttpServer()).get("/admins");
+		const first = await agent.get("/admins");
 		expect(first.status).toBe(200);
 		expect(first.body.items).toHaveLength(10);
 		expect(first.body.nextCursor).not.toBeNull();
 
-		const second = await request(app.getHttpServer())
+		const second = await agent
 			.get("/admins")
 			.query({ cursor: first.body.nextCursor });
 		expect(second.body.items).toHaveLength(2);
@@ -106,9 +122,7 @@ describe("admins e2e", () => {
 		await createAdmin({ name: "Beatriz", email: "b@rb.io" });
 		await createAdmin({ name: "Carlos", email: "c@rb.io" });
 
-		const res = await request(app.getHttpServer())
-			.get("/admins")
-			.query({ search: "bea" });
+		const res = await agent.get("/admins").query({ search: "bea" });
 
 		expect(res.body.items).toHaveLength(1);
 		expect(res.body.items[0].name).toBe("Beatriz");
@@ -118,7 +132,7 @@ describe("admins e2e", () => {
 		const created = await createAdmin({ email: "edit@rb.io" });
 		const id = created.body.id;
 
-		const res = await request(app.getHttpServer()).put(`/admins/${id}`).send({
+		const res = await agent.put(`/admins/${id}`).send({
 			name: "Ana Editada",
 			email: "edit@rb.io",
 			birthDate: "1991-01-01",
@@ -129,7 +143,7 @@ describe("admins e2e", () => {
 		expect(res.body.birthDate).toBe("1991-01-01");
 		expect(res.body.modifiedAt).not.toBeNull();
 
-		const missing = await request(app.getHttpServer())
+		const missing = await agent
 			.put("/admins/018f8c2a-0000-7000-8000-0000000000ff")
 			.send({ name: "X", email: "x@rb.io", birthDate: "1991-01-01" });
 		expect(missing.status).toBe(404);
@@ -145,7 +159,7 @@ describe("admins e2e", () => {
 			[id],
 		);
 
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.put(`/admins/${id}`)
 			.send({ name: "Ana Lima", email: "new@rb.io", birthDate: "1990-04-12" });
 
@@ -164,16 +178,12 @@ describe("admins e2e", () => {
 		const created = await createAdmin({ email: "status@rb.io" });
 		const id = created.body.id;
 
-		const blocked = await request(app.getHttpServer()).patch(
-			`/admins/${id}/block`,
-		);
+		const blocked = await agent.patch(`/admins/${id}/block`);
 		expect(blocked.status).toBe(200);
 		expect(blocked.body.status).toBe("BLOCKED");
 		expect(blocked.body.statusChangedAt).not.toBeNull();
 
-		const unblocked = await request(app.getHttpServer()).patch(
-			`/admins/${id}/unblock`,
-		);
+		const unblocked = await agent.patch(`/admins/${id}/unblock`);
 		expect(unblocked.status).toBe(200);
 		expect(unblocked.body.status).toBe("ACTIVE");
 	});
@@ -182,7 +192,7 @@ describe("admins e2e", () => {
 		const created = await createAdmin({ email: "del@rb.io" });
 		const id = created.body.id;
 
-		const del = await request(app.getHttpServer()).delete(`/admins/${id}`);
+		const del = await agent.delete(`/admins/${id}`);
 		expect(del.status).toBe(204);
 
 		const { rows } = await pool.query(
@@ -191,7 +201,27 @@ describe("admins e2e", () => {
 		);
 		expect(rows[0].c).toBe(0);
 
-		const again = await request(app.getHttpServer()).delete(`/admins/${id}`);
+		const again = await agent.delete(`/admins/${id}`);
 		expect(again.status).toBe(404);
+	});
+
+	it("sends an invite email when an admin is created (AUTH-14)", async () => {
+		const res = await createAdmin({ email: "invitee@rb.io" });
+
+		expect(res.status).toBe(201);
+		expect(emails.sent.some((message) => message.to === "invitee@rb.io")).toBe(
+			true,
+		);
+	});
+
+	it("still creates the admin when the invite email fails (AUTH-17)", async () => {
+		const spy = vi
+			.spyOn(emails, "send")
+			.mockRejectedValueOnce(new Error("smtp down"));
+
+		const res = await createAdmin({ email: "resilient@rb.io" });
+
+		expect(res.status).toBe(201);
+		spy.mockRestore();
 	});
 });

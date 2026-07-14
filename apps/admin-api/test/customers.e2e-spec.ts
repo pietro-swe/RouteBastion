@@ -7,9 +7,11 @@ import { Pool } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { seedAdminAndLogin } from "./helpers/auth";
 
 let app: NestFastifyApplication;
 let pool: Pool;
+let agent: ReturnType<typeof request.agent>;
 
 // A known-valid CNPJ (11.222.333/0001-81) used for explicit single-customer cases.
 const VALID_CNPJ = "11222333000181";
@@ -43,13 +45,11 @@ function nextCnpj(): string {
 }
 
 function createCustomer(overrides: Record<string, unknown> = {}) {
-	return request(app.getHttpServer())
-		.post("/customers")
-		.send({
-			name: "Acme Ltda",
-			businessIdentifier: nextCnpj(),
-			...overrides,
-		});
+	return agent.post("/customers").send({
+		name: "Acme Ltda",
+		businessIdentifier: nextCnpj(),
+		...overrides,
+	});
 }
 
 beforeAll(async () => {
@@ -64,6 +64,9 @@ beforeAll(async () => {
 	await app.getHttpAdapter().getInstance().ready();
 
 	pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+	agent = request.agent(app.getHttpServer());
+	agent.set("Authorization", await seedAdminAndLogin(app, pool));
 });
 
 afterAll(async () => {
@@ -109,7 +112,7 @@ describe("customers e2e", () => {
 	});
 
 	it("rejects an invalid CNPJ with 422", async () => {
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.post("/customers")
 			.send({ name: "Acme", businessIdentifier: "12345678000100" });
 
@@ -117,7 +120,7 @@ describe("customers e2e", () => {
 	});
 
 	it("rejects an empty name with 422", async () => {
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.post("/customers")
 			.send({ name: "", businessIdentifier: VALID_CNPJ });
 
@@ -130,12 +133,12 @@ describe("customers e2e", () => {
 			await createCustomer({ name: `Customer ${i}` });
 		}
 
-		const first = await request(app.getHttpServer()).get("/customers");
+		const first = await agent.get("/customers");
 		expect(first.status).toBe(200);
 		expect(first.body.items).toHaveLength(10);
 		expect(first.body.nextCursor).not.toBeNull();
 
-		const second = await request(app.getHttpServer())
+		const second = await agent
 			.get("/customers")
 			.query({ cursor: first.body.nextCursor });
 		expect(second.body.items).toHaveLength(2);
@@ -155,15 +158,11 @@ describe("customers e2e", () => {
 			businessIdentifier: VALID_CNPJ,
 		});
 
-		const byName = await request(app.getHttpServer())
-			.get("/customers")
-			.query({ search: "beatriz" });
+		const byName = await agent.get("/customers").query({ search: "beatriz" });
 		expect(byName.body.items).toHaveLength(1);
 		expect(byName.body.items[0].name).toBe("Beatriz Transportes");
 
-		const byCnpj = await request(app.getHttpServer())
-			.get("/customers")
-			.query({ search: "11222333" });
+		const byCnpj = await agent.get("/customers").query({ search: "11222333" });
 		expect(byCnpj.body.items).toHaveLength(1);
 		expect(byCnpj.body.items[0].businessIdentifier).toBe(VALID_CNPJ);
 	});
@@ -172,7 +171,7 @@ describe("customers e2e", () => {
 		const created = await createCustomer({ businessIdentifier: VALID_CNPJ });
 		const id = created.body.id;
 
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.put(`/customers/${id}`)
 			.send({ name: "Acme Editada", businessIdentifier: VALID_CNPJ });
 
@@ -180,7 +179,7 @@ describe("customers e2e", () => {
 		expect(res.body.name).toBe("Acme Editada");
 		expect(res.body.modifiedAt).not.toBeNull();
 
-		const missing = await request(app.getHttpServer())
+		const missing = await agent
 			.put("/customers/018f8c2a-0000-7000-8000-0000000000ff")
 			.send({ name: "X", businessIdentifier: VALID_CNPJ });
 		expect(missing.status).toBe(404);
@@ -191,7 +190,7 @@ describe("customers e2e", () => {
 		const otherCnpj = nextCnpj();
 		await createCustomer({ businessIdentifier: otherCnpj });
 
-		const res = await request(app.getHttpServer())
+		const res = await agent
 			.put(`/customers/${a.body.id}`)
 			.send({ name: "Acme", businessIdentifier: otherCnpj });
 
@@ -202,7 +201,7 @@ describe("customers e2e", () => {
 		const created = await createCustomer({ businessIdentifier: VALID_CNPJ });
 		const id = created.body.id;
 
-		const del = await request(app.getHttpServer()).delete(`/customers/${id}`);
+		const del = await agent.delete(`/customers/${id}`);
 		expect(del.status).toBe(204);
 
 		const { rows } = await pool.query(
@@ -211,16 +210,16 @@ describe("customers e2e", () => {
 		);
 		expect(rows[0].deleted_at).not.toBeNull();
 
-		const list = await request(app.getHttpServer()).get("/customers");
+		const list = await agent.get("/customers");
 		expect(list.body.items).toHaveLength(0);
 
-		const again = await request(app.getHttpServer()).delete(`/customers/${id}`);
+		const again = await agent.delete(`/customers/${id}`);
 		expect(again.status).toBe(404);
 	});
 
 	it("allows re-creating a customer with the CNPJ of a soft-deleted one", async () => {
 		const created = await createCustomer({ businessIdentifier: VALID_CNPJ });
-		await request(app.getHttpServer()).delete(`/customers/${created.body.id}`);
+		await agent.delete(`/customers/${created.body.id}`);
 
 		const res = await createCustomer({ businessIdentifier: VALID_CNPJ });
 

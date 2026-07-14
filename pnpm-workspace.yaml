@@ -6,5 +6,6 @@ allowBuilds:
   '@nestjs/core': true
   '@scarf/scarf': true
   '@swc/core': true
+  argon2: true
   bcrypt: false
   esbuild: true

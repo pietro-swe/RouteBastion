@@ -1,11 +1,12 @@
 import swc from "unplugin-swc";
 import tsconfigPaths from "vite-tsconfig-paths";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
 		globals: true,
 		root: "./",
+		exclude: [...configDefaults.exclude, "**/dist/**", "**/.tmp/**"],
 	},
 	plugins: [
 		tsconfigPaths(),

@@ -15,4 +15,5 @@ export abstract class AdminsRepository {
 	abstract update(id: string, data: UpdateAdminData): Promise<Admin>;
 	abstract delete(id: string): Promise<void>;
 	abstract setStatus(id: string, status: AdminStatus): Promise<Admin>;
+	abstract setPassword(id: string, passwordHash: string): Promise<void>;
 }

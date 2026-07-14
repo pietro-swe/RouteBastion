@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 2,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "spec_precision_gap::when a spec requires a distinct user facing signal e g reject and indicate the invite link assert the differentiating response body message not only the shared http status two error paths that both return 401 are indistinguishable at the status level",
+      "text": "When a spec requires a distinct user-facing signal (e.g. 'reject AND indicate the invite link'), assert the differentiating response body/message, not only the shared HTTP status — two error paths that both return 401 are indistinguishable at the status level.",
+      "signal": "spec_precision_gap",
+      "scope": "admin-api/e2e;auth;error-responses",
+      "status": "candidate",
+      "features": [
+        "admin-auth"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "test/auth.e2e-spec.ts:96-102 (AUTH-04) (admin-api/e2e;auth;error-responses)"
+      ],
+      "created": "2026-07-13T18:59:31Z",
+      "last_seen": "2026-07-13T18:59:31Z"
+    }
+  ]
+}

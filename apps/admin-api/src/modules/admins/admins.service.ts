@@ -1,3 +1,4 @@
+import { AuthService } from "@Modules/auth/auth.service";
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
 import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { Result } from "@Types/result";
@@ -15,7 +16,10 @@ import { UpdateAdminInput } from "./inputs/update";
 
 @Injectable()
 export class AdminsService {
-	constructor(private readonly repository: AdminsRepository) {}
+	constructor(
+		private readonly repository: AdminsRepository,
+		private readonly auth: AuthService,
+	) {}
 
 	async create(
 		input: CreateAdminInput,
@@ -35,7 +39,18 @@ export class AdminsService {
 			birthDate: new Date(input.birthDate),
 		});
 
+		await this.sendInviteSafely(created.id);
+
 		return [null, toOutput(created)];
+	}
+
+	private async sendInviteSafely(adminId: string): Promise<void> {
+		try {
+			await this.auth.sendInvite(adminId);
+		} catch {
+			// AUTH-17: a failed invite email must not roll back admin creation;
+			// the invite stays resendable.
+		}
 	}
 
 	async list(query: ListAdminsQuery): Promise<ListAdminsOutput> {

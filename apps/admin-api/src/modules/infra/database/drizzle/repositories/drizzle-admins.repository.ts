@@ -122,4 +122,15 @@ export class DrizzleAdminsRepository extends AdminsRepository {
 
 		return updated;
 	}
+
+	async setPassword(id: string, passwordHash: string): Promise<void> {
+		await this.drizzle.db
+			.update(admins)
+			.set({
+				passwordHash,
+				isPasswordCreationPending: false,
+				modifiedAt: new Date(),
+			})
+			.where(eq(admins.id, id));
+	}
 }
