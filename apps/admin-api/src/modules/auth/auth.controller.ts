@@ -62,7 +62,7 @@ export class AuthController {
 		const [error, tokens] = await this.service.login(input);
 
 		if (error) {
-			throw toHttpException(error);
+			throw this.toHttpException(error);
 		}
 
 		return tokens;
@@ -165,16 +165,16 @@ export class AuthController {
 			throw new BadRequestException({ error: error.message });
 		}
 	}
-}
 
-function toHttpException(error: Error): Error {
-	if (error instanceof AdminBlockedException) {
-		return new ForbiddenException({ error: error.message });
+	private toHttpException(error: Error): Error {
+		if (error instanceof AdminBlockedException) {
+			return new ForbiddenException({ error: error.message });
+		}
+
+		if (error instanceof PasswordCreationPendingException) {
+			return new UnauthorizedException({ error: error.message });
+		}
+
+		return new UnauthorizedException({ error: "Invalid email or password" });
 	}
-
-	if (error instanceof PasswordCreationPendingException) {
-		return new UnauthorizedException({ error: error.message });
-	}
-
-	return new UnauthorizedException({ error: "Invalid email or password" });
 }

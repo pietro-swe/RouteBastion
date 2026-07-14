@@ -32,7 +32,7 @@ export class JwtAuthGuard implements CanActivate {
 		}
 
 		const request = context.switchToHttp().getRequest<AuthRequest>();
-		const token = extractBearerToken(request.headers?.authorization);
+		const token = this.extractBearerToken(request.headers?.authorization);
 
 		if (!token) {
 			throw new UnauthorizedException();
@@ -48,10 +48,10 @@ export class JwtAuthGuard implements CanActivate {
 
 		return true;
 	}
-}
 
-function extractBearerToken(authorization?: string): string | null {
-	const [scheme, token] = authorization?.split(" ") ?? [];
+	private extractBearerToken(authorization?: string): string | null {
+		const [scheme, token] = authorization?.split(" ") ?? [];
 
-	return scheme === "Bearer" && token ? token : null;
+		return scheme === "Bearer" && token ? token : null;
+	}
 }
