@@ -10,11 +10,10 @@ Layered per module (`internal/modules/<x>/`): handlers → services → stores (
 
 DB: pgx v5 + sqlc. Provider `internal/infra/db/pgx_provider.go` (DBProvider iface, `GetConn()`), tx manager `internal/infra/db/pg_tx_manager.go`. Generated code `internal/infra/db/generated/`. SQL: `sql/schema.sql`, `sql/queries.sql`, migrations `sql/migrations/`, config `sqlc.yml`.
 
-Routes (`pkg/server/http.go:registerRoutes()`):
+Routes (`pkg/server/http.go:registerRoutes()`) — SUNSET as of 2026-07-09 (commit "sunset old routes", ~1368 LOC removed):
 - `GET /health` (`modules/health`)
 - `GET /v1/optimizations/sync`
-- `POST` + `DELETE /v1/back-office/customers`
-- `POST /v1/back-office/providers`
+- ⚠ `/v1/back-office/customers` + `/v1/back-office/providers` REMOVED. The `customer`/`provider` modules (handlers/services/stores/entities) were gutted. The back-office/management plane now lives entirely in **admin-api**; the broker keeps only runtime concerns (health + optimization). See [[architecture-overview]].
 
 Auth: API-key middleware `pkg/middlewares/with_api_key.go` — header `RouteBastion-API-Key`, validated via `GetCustomerByApiKey`. ⚠ currently commented out in route registration.
 
@@ -25,4 +24,4 @@ Gateway: Kong (`config/kong/`, `config/kong/dev/`). Load tests `tests/load/`. Li
 
 WIP markers: many handlers/middleware/spans/queries commented out — treat as in-progress scaffolding.
 
-Updated: 2026-06-15
+Updated: 2026-07-12
