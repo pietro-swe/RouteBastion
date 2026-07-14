@@ -3,7 +3,7 @@ import { Result } from "@Types/result";
 import { Inject, Injectable } from "@nestjs/common";
 import { Redis } from "ioredis";
 import { TokenInvalidException } from "../exceptions/token-invalid.exception";
-import { generate, hashToken } from "./token";
+import { generate, hashToken } from "../services/token";
 
 export type TokenKind = "invite" | "reset";
 

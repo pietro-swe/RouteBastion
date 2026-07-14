@@ -12,8 +12,8 @@ import { AuthService } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { LoginThrottlerGuard } from "./guards/login-throttler.guard";
 import { AccessTokenService } from "./services/access-token";
-import { SessionStore } from "./services/session.store";
-import { TokenStore } from "./services/token.store";
+import { SessionStore } from "./stores/session.store";
+import { TokenStore } from "./stores/token.store";
 
 @Module({
 	imports: [

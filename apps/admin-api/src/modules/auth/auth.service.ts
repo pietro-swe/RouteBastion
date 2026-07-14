@@ -11,8 +11,8 @@ import { InvalidCredentialsException } from "./exceptions/invalid-credentials.ex
 import { PasswordCreationPendingException } from "./exceptions/password-creation-pending.exception";
 import { AccessTokenService } from "./services/access-token";
 import { hash, verify } from "./services/password";
-import { SessionStore } from "./services/session.store";
-import { TokenStore } from "./services/token.store";
+import { SessionStore } from "./stores/session.store";
+import { TokenStore } from "./stores/token.store";
 
 @Injectable()
 export class AuthService {

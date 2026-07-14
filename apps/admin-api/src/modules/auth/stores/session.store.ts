@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Redis } from "ioredis";
-import { generate, hashToken } from "./token";
+import { generate, hashToken } from "../services/token";
 
 export interface RotatedSession {
 	refreshToken: string;

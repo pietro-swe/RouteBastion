@@ -11,8 +11,8 @@ import { PasswordCreationPendingException } from "./exceptions/password-creation
 import { TokenInvalidException } from "./exceptions/token-invalid.exception";
 import type { AccessTokenService } from "./services/access-token";
 import { hash, verify } from "./services/password";
-import type { SessionStore } from "./services/session.store";
-import type { TokenStore } from "./services/token.store";
+import type { SessionStore } from "./stores/session.store";
+import type { TokenStore } from "./stores/token.store";
 
 vi.mock("./services/password", () => ({ verify: vi.fn(), hash: vi.fn() }));
 
