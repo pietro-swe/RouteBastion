@@ -9,7 +9,7 @@ import type {
 	ListApiKeysQuery,
 } from "@route-bastion/contracts";
 import type { ApiKey } from "./@types";
-import { generateApiKey } from "./api-key-token";
+import { ApiKeyTokenService } from "./api-key-token";
 import { ApiKeysRepository } from "./api-keys.repository";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { CreateApiKeyInput } from "./inputs/create";
@@ -20,6 +20,7 @@ export class ApiKeysService {
 	constructor(
 		private readonly repository: ApiKeysRepository,
 		private readonly customers: CustomersRepository,
+		private readonly apiKeyToken: ApiKeyTokenService,
 	) {}
 
 	async create(
@@ -32,7 +33,7 @@ export class ApiKeysService {
 			return [new NotFoundException("Customer not found"), null];
 		}
 
-		const { token, keyHash, last4 } = generateApiKey();
+		const { token, keyHash, last4 } = this.apiKeyToken.generate();
 
 		const created = await this.repository.create({
 			customerId,
