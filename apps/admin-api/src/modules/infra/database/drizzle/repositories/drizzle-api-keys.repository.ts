@@ -1,5 +1,6 @@
 import type {
 	ApiKey,
+	ApiKeyByHash,
 	CreateApiKeyData,
 	ListApiKeysParams,
 	ListApiKeysResult,
@@ -93,5 +94,26 @@ export class DrizzleApiKeysRepository extends ApiKeysRepository {
 			.update(apiKeys)
 			.set({ revokedAt: new Date() })
 			.where(and(eq(apiKeys.id, id), eq(apiKeys.customerId, customerId)));
+	}
+
+	async getByKeyHash(keyHash: string): Promise<ApiKeyByHash | null> {
+		const [row] = await this.drizzle.db
+			.select({
+				id: apiKeys.id,
+				customerId: apiKeys.customerId,
+				revokedAt: apiKeys.revokedAt,
+			})
+			.from(apiKeys)
+			.where(eq(apiKeys.keyHash, keyHash))
+			.limit(1);
+
+		return row ?? null;
+	}
+
+	async touchLastUsed(id: string): Promise<void> {
+		await this.drizzle.db
+			.update(apiKeys)
+			.set({ lastUsedAt: new Date() })
+			.where(eq(apiKeys.id, id));
 	}
 }

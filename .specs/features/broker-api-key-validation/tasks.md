@@ -151,7 +151,7 @@ T13 [P]
 
 ---
 
-### T3: admin-api `ApiKeyValidationService` + repository lookups
+### T3: admin-api `ApiKeyValidationService` + repository lookups ✅ Done
 
 **What**: Domain logic that maps a token to `{status, customerId, apiKeyId}`, plus the two repository methods it needs.
 **Where**: `apps/admin-api/src/modules/api-keys/api-key-validation.service.ts` (new), `apps/admin-api/src/modules/api-keys/api-keys.repository.ts` (abstract, add methods), `apps/admin-api/src/modules/infra/database/drizzle/repositories/drizzle-api-keys.repository.ts` (impl), `api-key-validation.service.spec.ts` (new)
