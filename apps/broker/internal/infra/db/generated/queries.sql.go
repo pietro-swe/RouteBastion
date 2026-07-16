@@ -11,42 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createApiKey = `-- name: CreateApiKey :one
-
-INSERT INTO api_keys (
-  id, key_hash, customer_id, created_at
-) VALUES (
-  $1, $2, $3, $4
-) RETURNING id, customer_id, key_hash, revoked_at, last_used_at, created_at
-`
-
-type CreateApiKeyParams struct {
-	ID         pgtype.UUID
-	KeyHash    string
-	CustomerID pgtype.UUID
-	CreatedAt  pgtype.Timestamp
-}
-
-// API Keys
-func (q *Queries) CreateApiKey(ctx context.Context, arg CreateApiKeyParams) (ModelApiKey, error) {
-	row := q.db.QueryRow(ctx, createApiKey,
-		arg.ID,
-		arg.KeyHash,
-		arg.CustomerID,
-		arg.CreatedAt,
-	)
-	var i ModelApiKey
-	err := row.Scan(
-		&i.ID,
-		&i.CustomerID,
-		&i.KeyHash,
-		&i.RevokedAt,
-		&i.LastUsedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const createCustomer = `-- name: CreateCustomer :one
 
 INSERT INTO customers (
@@ -541,60 +505,6 @@ func (q *Queries) GetCustomerByID(ctx context.Context, id pgtype.UUID) (GetCusto
 	return i, err
 }
 
-const getLastUsedApiKeyByCustomerID = `-- name: GetLastUsedApiKeyByCustomerID :one
-SELECT
-  ak.id, ak.customer_id, ak.key_hash, ak.revoked_at, ak.last_used_at, ak.created_at
-FROM api_keys AS ak
-WHERE (ak.customer_id, ak.revoked_at) = ($1, NULL)
-ORDER BY ak.last_used_at DESC NULLS LAST
-LIMIT 1
-`
-
-type GetLastUsedApiKeyByCustomerIDRow struct {
-	ModelApiKey ModelApiKey
-}
-
-func (q *Queries) GetLastUsedApiKeyByCustomerID(ctx context.Context, customerID pgtype.UUID) (GetLastUsedApiKeyByCustomerIDRow, error) {
-	row := q.db.QueryRow(ctx, getLastUsedApiKeyByCustomerID, customerID)
-	var i GetLastUsedApiKeyByCustomerIDRow
-	err := row.Scan(
-		&i.ModelApiKey.ID,
-		&i.ModelApiKey.CustomerID,
-		&i.ModelApiKey.KeyHash,
-		&i.ModelApiKey.RevokedAt,
-		&i.ModelApiKey.LastUsedAt,
-		&i.ModelApiKey.CreatedAt,
-	)
-	return i, err
-}
-
-const getMostRecentApiKeyByCustomerID = `-- name: GetMostRecentApiKeyByCustomerID :one
-SELECT
-  ak.id, ak.customer_id, ak.key_hash, ak.revoked_at, ak.last_used_at, ak.created_at
-FROM api_keys AS ak
-WHERE (ak.customer_id, ak.revoked_at) = ($1, NULL)
-ORDER BY ak.created_at DESC
-LIMIT 1
-`
-
-type GetMostRecentApiKeyByCustomerIDRow struct {
-	ModelApiKey ModelApiKey
-}
-
-func (q *Queries) GetMostRecentApiKeyByCustomerID(ctx context.Context, customerID pgtype.UUID) (GetMostRecentApiKeyByCustomerIDRow, error) {
-	row := q.db.QueryRow(ctx, getMostRecentApiKeyByCustomerID, customerID)
-	var i GetMostRecentApiKeyByCustomerIDRow
-	err := row.Scan(
-		&i.ModelApiKey.ID,
-		&i.ModelApiKey.CustomerID,
-		&i.ModelApiKey.KeyHash,
-		&i.ModelApiKey.RevokedAt,
-		&i.ModelApiKey.LastUsedAt,
-		&i.ModelApiKey.CreatedAt,
-	)
-	return i, err
-}
-
 const getOptimizationByID = `-- name: GetOptimizationByID :one
 SELECT
   o.id, o.customer_id, o.kind, o.created_at
@@ -707,57 +617,6 @@ func (q *Queries) GetProviderDetailsByProviderID(ctx context.Context, id pgtype.
 		&i.ProviderFeature.ModifiedAt,
 	)
 	return i, err
-}
-
-const revokeAllApiKeysByCustomerID = `-- name: RevokeAllApiKeysByCustomerID :exec
-UPDATE api_keys AS ak
-SET
-  revoked_at = $2
-WHERE ak.customer_id = $1 AND ak.revoked_at IS NULL
-`
-
-type RevokeAllApiKeysByCustomerIDParams struct {
-	CustomerID pgtype.UUID
-	RevokedAt  pgtype.Timestamp
-}
-
-func (q *Queries) RevokeAllApiKeysByCustomerID(ctx context.Context, arg RevokeAllApiKeysByCustomerIDParams) error {
-	_, err := q.db.Exec(ctx, revokeAllApiKeysByCustomerID, arg.CustomerID, arg.RevokedAt)
-	return err
-}
-
-const revokeApiKey = `-- name: RevokeApiKey :exec
-UPDATE api_keys AS ak
-SET
-	revoked_at = $2
-WHERE ak.id = $1 AND ak.revoked_at IS NULL
-`
-
-type RevokeApiKeyParams struct {
-	ID        pgtype.UUID
-	RevokedAt pgtype.Timestamp
-}
-
-func (q *Queries) RevokeApiKey(ctx context.Context, arg RevokeApiKeyParams) error {
-	_, err := q.db.Exec(ctx, revokeApiKey, arg.ID, arg.RevokedAt)
-	return err
-}
-
-const setApiKeyLastUsedAt = `-- name: SetApiKeyLastUsedAt :exec
-UPDATE api_keys AS ak
-SET
-	last_used_at = $2
-WHERE ak.id = $1
-`
-
-type SetApiKeyLastUsedAtParams struct {
-	ID         pgtype.UUID
-	LastUsedAt pgtype.Timestamp
-}
-
-func (q *Queries) SetApiKeyLastUsedAt(ctx context.Context, arg SetApiKeyLastUsedAtParams) error {
-	_, err := q.db.Exec(ctx, setApiKeyLastUsedAt, arg.ID, arg.LastUsedAt)
-	return err
 }
 
 const updateOptimizationRun = `-- name: UpdateOptimizationRun :exec

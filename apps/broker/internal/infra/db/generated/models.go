@@ -244,15 +244,6 @@ type Constraint struct {
 	DeletedAt  pgtype.Timestamp
 }
 
-type ModelApiKey struct {
-	ID         pgtype.UUID
-	CustomerID pgtype.UUID
-	KeyHash    string
-	RevokedAt  pgtype.Timestamp
-	LastUsedAt pgtype.Timestamp
-	CreatedAt  pgtype.Timestamp
-}
-
 type ModelCustomer struct {
 	ID                 pgtype.UUID
 	Name               string

@@ -426,7 +426,7 @@ T13 [P]
 
 ---
 
-### T14: drop orphaned local `api_keys` table (migration) → retain `customers`
+### T14: drop orphaned local `api_keys` table (migration) → retain `customers` ✅ Done
 
 **What**: Remove the broker-local `api_keys` table + its sqlc artifacts via a paired migration; keep `customers` (FK'd by optimization tables) and document the retention.
 **Where**: `apps/broker/sql/` (paired up/down migration + remove `api_keys` queries/models), `sql/schema.sql`, regenerated sqlc
