@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/broker-api-key-validation/design.md`
-**Status**: Draft
+**Status**: Approved — Execute in progress (inline, no sub-agents; user directive 2026-07-16)
 
 ---
 
@@ -103,7 +103,7 @@ T13 [P]
 
 ## Task Breakdown
 
-### T1: Create shared proto + buf config
+### T1: Create shared proto + buf config ✅ Done (ac3ac38)
 
 **What**: Author the language-neutral key-validation contract and buf toolchain config.
 **Where**: `apps/packages/proto/buf.yaml`, `apps/packages/proto/buf.gen.yaml`, `apps/packages/proto/routebastion/keyvalidation/v1/keyvalidation.proto`
@@ -127,7 +127,7 @@ T13 [P]
 
 ---
 
-### T2: Generate Go stubs into broker + promote gRPC deps
+### T2: Generate Go stubs into broker + promote gRPC deps ✅ Done
 
 **What**: Run buf codegen into the broker and make gRPC/protobuf direct dependencies.
 **Where**: `apps/broker/internal/infra/grpc/gen/keyvalidationv1/` (generated), `apps/broker/go.mod`/`go.sum`
