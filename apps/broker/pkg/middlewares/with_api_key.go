@@ -13,7 +13,8 @@ const apiKeyHeader = "RouteBastion-API-Key"
 // Missing/malformed tokens are rejected locally with no gRPC call; revoked
 // and not-found tokens get an identical 401 (KEYVAL-06); a validator error
 // (transport failure, timeout, unexpected status) fails closed with 503.
-func WithValidAPIKey(v auth.KeyValidator) gin.HandlerFunc {
+// On success, usage is recorded asynchronously and never blocks the request.
+func WithValidAPIKey(v auth.KeyValidator, u auth.UsageRecorder) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := c.GetHeader(apiKeyHeader)
 
@@ -40,6 +41,7 @@ func WithValidAPIKey(v auth.KeyValidator) gin.HandlerFunc {
 
 		ctx := auth.SetIdentity(c.Request.Context(), result.CustomerID, result.APIKeyID)
 		c.Request = c.Request.WithContext(ctx)
+		u.Record(result.APIKeyID)
 		c.Next()
 	}
 }

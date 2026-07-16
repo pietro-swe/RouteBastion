@@ -26,6 +26,12 @@ func (f *fakeValidator) Validate(_ context.Context, _ string) (auth.Result, erro
 	return f.result, f.err
 }
 
+type fakeUsageRecorder struct{}
+
+func (f *fakeUsageRecorder) Record(_ string)        {}
+func (f *fakeUsageRecorder) Start()                 {}
+func (f *fakeUsageRecorder) Stop(_ context.Context) {}
+
 const validToken = "rb_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-_"
 
 func newTestServer(v auth.KeyValidator) *Server {
@@ -34,6 +40,7 @@ func newTestServer(v auth.KeyValidator) *Server {
 		DB:        &fakeDBProvider{},
 		Trace:     noop.NewTracerProvider().Tracer("test"),
 		Validator: v,
+		Usage:     &fakeUsageRecorder{},
 	}
 }
 

@@ -9,13 +9,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/auth"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/env"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/instrumentation"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/server"
 	"go.opentelemetry.io/otel"
 )
 
-func gracefulShutdown(apiServer *http.Server, grpcConn io.Closer, done chan bool) {
+func gracefulShutdown(apiServer *http.Server, grpcConn io.Closer, usage auth.UsageRecorder, done chan bool) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -28,6 +29,8 @@ func gracefulShutdown(apiServer *http.Server, grpcConn io.Closer, done chan bool
 	if err := apiServer.Shutdown(ctx); err != nil {
 		log.Printf("[Broker] server forced to shutdown with error: %v", err)
 	}
+
+	usage.Stop(ctx)
 
 	if err := grpcConn.Close(); err != nil {
 		log.Printf("[Broker] admin-api grpc connection close error: %v", err)
@@ -66,11 +69,12 @@ func main() {
 		tracerProvider.Shutdown(ctx)
 	}()
 
-	server, grpcConn := server.NewHTTPServer(config, tracer)
+	server, grpcConn, usage := server.NewHTTPServer(config, tracer)
+	usage.Start()
 
 	done := make(chan bool, 1)
 
-	go gracefulShutdown(server, grpcConn, done)
+	go gracefulShutdown(server, grpcConn, usage, done)
 
 	serverErr := server.ListenAndServe()
 	if serverErr != nil && serverErr != http.ErrServerClosed {

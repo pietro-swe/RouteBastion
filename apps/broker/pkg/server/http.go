@@ -33,9 +33,10 @@ type Server struct {
 	Trace         trace.Tracer
 	DB            db.DBProvider
 	Validator     auth.KeyValidator
+	Usage         auth.UsageRecorder
 }
 
-func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer) {
+func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer, auth.UsageRecorder) {
 	port, err := strconv.Atoi(config.ServerPort)
 	if err != nil {
 		log.Fatalf("could not cast server port: %v", err)
@@ -60,12 +61,15 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 		time.Duration(config.ValidateTimeoutMs)*time.Millisecond,
 	)
 
+	usage := auth.NewUsageRecorder(client, 0, 0)
+
 	newServer := &Server{
 		Port:          port,
 		EncryptionKey: config.EncryptionKeyBytes,
 		Trace:         trace,
 		DB:            provider,
 		Validator:     validator,
+		Usage:         usage,
 	}
 
 	newServer.registerCustomValidators()
@@ -80,7 +84,7 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 		WriteTimeout: 30 * time.Second,
 	}
 
-	return server, closer
+	return server, closer, usage
 }
 
 func (s *Server) registerCustomValidators() {
@@ -102,7 +106,7 @@ func (s *Server) registerRoutes() http.Handler {
 	v1 := router.Group("/v1")
 	{
 		optimizations := v1.Group("/optimizations")
-		optimizations.Use(middlewares.WithValidAPIKey(s.Validator))
+		optimizations.Use(middlewares.WithValidAPIKey(s.Validator, s.Usage))
 		{
 			optimizations.GET(
 				"/sync",

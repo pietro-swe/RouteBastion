@@ -353,7 +353,7 @@ T13 [P]
 
 ---
 
-### T11: wire usage into middleware + server/main
+### T11: wire usage into middleware + server/main ✅ Done
 
 **What**: Fire the async usage record on successful validation and manage the dispatcher lifecycle.
 **Where**: `pkg/middlewares/with_api_key.go` (accept `UsageRecorder`, call on Active), `with_api_key_test.go` (extend), `pkg/server/http.go` (build + hold dispatcher), `cmd/main.go` (`Start`/`Stop` lifecycle)

@@ -24,10 +24,21 @@ func (f *fakeValidator) Validate(_ context.Context, _ string) (auth.Result, erro
 	return f.result, f.err
 }
 
-func newTestRouter(v auth.KeyValidator, ran *bool, gotCustomerID, gotAPIKeyID *string) *gin.Engine {
+type fakeUsageRecorder struct {
+	recorded []string
+}
+
+func (f *fakeUsageRecorder) Record(apiKeyID string) {
+	f.recorded = append(f.recorded, apiKeyID)
+}
+
+func (f *fakeUsageRecorder) Start()                 {}
+func (f *fakeUsageRecorder) Stop(_ context.Context) {}
+
+func newTestRouter(v auth.KeyValidator, u auth.UsageRecorder, ran *bool, gotCustomerID, gotAPIKeyID *string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(WithValidAPIKey(v))
+	router.Use(WithValidAPIKey(v, u))
 	router.GET("/probe", func(c *gin.Context) {
 		*ran = true
 		if cid, ok := auth.CustomerID(c.Request.Context()); ok {
@@ -56,7 +67,8 @@ func doRequest(router *gin.Engine, header string) *httptest.ResponseRecorder {
 func TestWithValidAPIKey_MissingHeader(t *testing.T) {
 	var ran bool
 	validator := &fakeValidator{}
-	router := newTestRouter(validator, &ran, new(string), new(string))
+	usage := &fakeUsageRecorder{}
+	router := newTestRouter(validator, usage, &ran, new(string), new(string))
 
 	rec := doRequest(router, "")
 
@@ -69,12 +81,16 @@ func TestWithValidAPIKey_MissingHeader(t *testing.T) {
 	if ran {
 		t.Error("probe handler ran, want it to never run")
 	}
+	if len(usage.recorded) != 0 {
+		t.Errorf("usage.recorded = %v, want empty (no usage on a failed request)", usage.recorded)
+	}
 }
 
 func TestWithValidAPIKey_MalformedHeader(t *testing.T) {
 	var ran bool
 	validator := &fakeValidator{}
-	router := newTestRouter(validator, &ran, new(string), new(string))
+	usage := &fakeUsageRecorder{}
+	router := newTestRouter(validator, usage, &ran, new(string), new(string))
 
 	rec := doRequest(router, "not-a-valid-token")
 
@@ -87,6 +103,9 @@ func TestWithValidAPIKey_MalformedHeader(t *testing.T) {
 	if ran {
 		t.Error("probe handler ran, want it to never run")
 	}
+	if len(usage.recorded) != 0 {
+		t.Errorf("usage.recorded = %v, want empty (no usage on a failed request)", usage.recorded)
+	}
 }
 
 func TestWithValidAPIKey_Active(t *testing.T) {
@@ -95,7 +114,8 @@ func TestWithValidAPIKey_Active(t *testing.T) {
 	validator := &fakeValidator{
 		result: auth.Result{Status: auth.Active, CustomerID: "customer-1", APIKeyID: "key-1"},
 	}
-	router := newTestRouter(validator, &ran, &gotCustomerID, &gotAPIKeyID)
+	usage := &fakeUsageRecorder{}
+	router := newTestRouter(validator, usage, &ran, &gotCustomerID, &gotAPIKeyID)
 
 	rec := doRequest(router, validToken)
 
@@ -108,17 +128,22 @@ func TestWithValidAPIKey_Active(t *testing.T) {
 	if gotCustomerID != "customer-1" || gotAPIKeyID != "key-1" {
 		t.Errorf("context identity = (%q, %q), want (\"customer-1\", \"key-1\")", gotCustomerID, gotAPIKeyID)
 	}
+	if len(usage.recorded) != 1 || usage.recorded[0] != "key-1" {
+		t.Errorf("usage.recorded = %v, want [\"key-1\"]", usage.recorded)
+	}
 }
 
 func TestWithValidAPIKey_RevokedAndNotFoundShareIdenticalBody(t *testing.T) {
 	var ranRevoked, ranNotFound bool
 
 	revokedValidator := &fakeValidator{result: auth.Result{Status: auth.Revoked}}
-	revokedRouter := newTestRouter(revokedValidator, &ranRevoked, new(string), new(string))
+	revokedUsage := &fakeUsageRecorder{}
+	revokedRouter := newTestRouter(revokedValidator, revokedUsage, &ranRevoked, new(string), new(string))
 	revokedRec := doRequest(revokedRouter, validToken)
 
 	notFoundValidator := &fakeValidator{result: auth.Result{Status: auth.NotFound}}
-	notFoundRouter := newTestRouter(notFoundValidator, &ranNotFound, new(string), new(string))
+	notFoundUsage := &fakeUsageRecorder{}
+	notFoundRouter := newTestRouter(notFoundValidator, notFoundUsage, &ranNotFound, new(string), new(string))
 	notFoundRec := doRequest(notFoundRouter, validToken)
 
 	if revokedRec.Code != http.StatusUnauthorized {
@@ -133,12 +158,16 @@ func TestWithValidAPIKey_RevokedAndNotFoundShareIdenticalBody(t *testing.T) {
 	if ranRevoked || ranNotFound {
 		t.Error("probe handler ran on a failed validation, want it to never run")
 	}
+	if len(revokedUsage.recorded) != 0 || len(notFoundUsage.recorded) != 0 {
+		t.Error("usage was recorded on a failed validation, want none")
+	}
 }
 
 func TestWithValidAPIKey_ValidatorErrorFailsClosed(t *testing.T) {
 	var ran bool
 	validator := &fakeValidator{err: errors.New("admin-api unreachable")}
-	router := newTestRouter(validator, &ran, new(string), new(string))
+	usage := &fakeUsageRecorder{}
+	router := newTestRouter(validator, usage, &ran, new(string), new(string))
 
 	rec := doRequest(router, validToken)
 
@@ -147,5 +176,8 @@ func TestWithValidAPIKey_ValidatorErrorFailsClosed(t *testing.T) {
 	}
 	if ran {
 		t.Error("probe handler ran, want it to never run when the validator errors")
+	}
+	if len(usage.recorded) != 0 {
+		t.Errorf("usage.recorded = %v, want empty when the validator errors", usage.recorded)
 	}
 }
