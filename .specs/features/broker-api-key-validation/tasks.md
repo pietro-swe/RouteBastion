@@ -378,7 +378,7 @@ T13 [P]
 
 ---
 
-### T12: remove old middleware remnants + `GetCustomerByApiKey` [P]
+### T12: remove old middleware remnants + `GetCustomerByApiKey` [P] ✅ Done
 
 **What**: Retire the superseded local key-check query and regenerate sqlc.
 **Where**: `apps/broker/sql/queries.sql` (remove `GetCustomerByApiKey`), sqlc-generated files (regenerate), any leftover dead references

@@ -19,15 +19,6 @@ FROM customers AS c
 WHERE c.business_identifier = $1
 LIMIT 1;
 
--- name: GetCustomerByApiKey :one
-SELECT
-  sqlc.embed(c)
-FROM customers AS c
-JOIN api_keys AS ak
-  ON c.id = ak.customer_id
-WHERE ak.key_hash = $1
-LIMIT 1;
-
 -- name: GetCustomerByID :one
 SELECT
   sqlc.embed(c)
