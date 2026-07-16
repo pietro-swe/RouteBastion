@@ -328,7 +328,7 @@ T13 [P]
 
 ---
 
-### T10: broker async usage dispatcher (`usage.go`) [P]
+### T10: broker async usage dispatcher (`usage.go`) [P] ✅ Done
 
 **What**: Bounded, non-blocking, best-effort usage recorder.
 **Where**: `apps/broker/internal/modules/auth/usage.go` (new), `usage_test.go` (new)
