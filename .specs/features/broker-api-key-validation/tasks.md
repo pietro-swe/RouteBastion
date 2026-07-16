@@ -303,7 +303,7 @@ T13 [P]
 
 ---
 
-### T9: admin-api `RecordUsage` (service + controller + e2e) [P]
+### T9: admin-api `RecordUsage` (service + controller + e2e) [P] ✅ Done
 
 **What**: Add the usage-recording RPC end and prove it advances `last_used_at`.
 **Where**: `api-key-validation.service.ts` (`recordUsage` already stubbed in T3 — ensure impl), `api-key-validation.controller.ts` (add `@GrpcMethod('KeyValidationService','RecordUsage')`), `test/key-validation.e2e-spec.ts` (extend), `api-key-validation.service.spec.ts` (extend)

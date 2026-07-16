@@ -59,6 +59,21 @@ function callValidate(token: string): Promise<ValidateResponse> {
 	});
 }
 
+function callRecordUsage(apiKeyId: string): Promise<Record<string, never>> {
+	return new Promise((resolve, reject) => {
+		client.RecordUsage(
+			{ apiKeyId },
+			(err: ServiceError | null, response: Record<string, never>) => {
+				if (err) {
+					reject(err);
+					return;
+				}
+				resolve(response);
+			},
+		);
+	});
+}
+
 async function createCustomer(): Promise<string> {
 	const res = await agent
 		.post("/customers")
@@ -172,5 +187,26 @@ describe("KeyValidationService.Validate (e2e, real gRPC client)", () => {
 		const res = await agent.get("/customers");
 
 		expect(res.status).toBe(200);
+	});
+});
+
+describe("KeyValidationService.RecordUsage (e2e, real gRPC client)", () => {
+	it("advances last_used_at for the given key", async () => {
+		const customerId = await createCustomer();
+		const { apiKeyId } = await seedKey(customerId);
+
+		const before = await pool.query(
+			"SELECT last_used_at FROM api_keys WHERE id = $1",
+			[apiKeyId],
+		);
+		expect(before.rows[0].last_used_at).toBeNull();
+
+		await callRecordUsage(apiKeyId);
+
+		const after = await pool.query(
+			"SELECT last_used_at FROM api_keys WHERE id = $1",
+			[apiKeyId],
+		);
+		expect(after.rows[0].last_used_at).not.toBeNull();
 	});
 });
