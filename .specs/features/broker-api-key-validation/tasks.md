@@ -402,7 +402,7 @@ T13 [P]
 
 ---
 
-### T13: delete `pkg/crypto` + dead encryption-key wiring [P]
+### T13: delete `pkg/crypto` + dead encryption-key wiring [P] ✅ Done
 
 **What**: Remove the unused AES crypto package and its now-orphaned config/plumbing.
 **Where**: `apps/broker/pkg/crypto/` (delete), `pkg/env/env_config.go` (`EncryptionKey`/`EncryptionKeyBytes`/`LoadEncryptionKeyBytes`), `cmd/main.go` (`LoadEncryptionKeyBytes()` call), `pkg/server/http.go` (`Server.EncryptionKey`, `config.EncryptionKeyBytes` use), `app.env`/`.env.example` (`ENCRYPTION_KEY`)

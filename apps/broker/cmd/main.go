@@ -49,11 +49,6 @@ func main() {
 		log.Fatalf("[Broker] could not load config: %v", err)
 	}
 
-	err = config.LoadEncryptionKeyBytes()
-	if err != nil {
-		log.Fatalf("[Broker] failed to decode encryption key: %v", err)
-	}
-
 	exporter, err := instrumentation.InitExporter(config)
 	if err != nil {
 		log.Fatalf("[Broker] failed to initialize exporter: %v", err)

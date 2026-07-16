@@ -29,11 +29,10 @@ import (
 type Server struct {
 	Port int
 
-	EncryptionKey []byte
-	Trace         trace.Tracer
-	DB            db.DBProvider
-	Validator     auth.KeyValidator
-	Usage         auth.UsageRecorder
+	Trace     trace.Tracer
+	DB        db.DBProvider
+	Validator auth.KeyValidator
+	Usage     auth.UsageRecorder
 }
 
 func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer, auth.UsageRecorder) {
@@ -64,12 +63,11 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 	usage := auth.NewUsageRecorder(client, 0, 0)
 
 	newServer := &Server{
-		Port:          port,
-		EncryptionKey: config.EncryptionKeyBytes,
-		Trace:         trace,
-		DB:            provider,
-		Validator:     validator,
-		Usage:         usage,
+		Port:      port,
+		Trace:     trace,
+		DB:        provider,
+		Validator: validator,
+		Usage:     usage,
 	}
 
 	newServer.registerCustomValidators()
