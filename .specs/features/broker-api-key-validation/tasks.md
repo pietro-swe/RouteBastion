@@ -203,7 +203,7 @@ T13 [P]
 
 ---
 
-### T5: broker token format check (`token.go`) [P]
+### T5: broker token format check (`token.go`) [P] ✅ Done
 
 **What**: Local, network-free well-formedness check for `rb_`-prefixed tokens.
 **Where**: `apps/broker/internal/modules/auth/token.go` (new), `token_test.go` (new)
