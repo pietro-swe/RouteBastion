@@ -253,7 +253,7 @@ T13 [P]
 
 ---
 
-### T7: broker middleware rewrite (`with_api_key.go`)
+### T7: broker middleware rewrite (`with_api_key.go`) ✅ Done
 
 **What**: Replace the dead middleware with the validation branch table over `KeyValidator`.
 **Where**: `apps/broker/pkg/middlewares/with_api_key.go` (rewrite), `with_api_key_test.go` (new)
