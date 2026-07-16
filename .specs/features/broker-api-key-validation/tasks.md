@@ -227,7 +227,7 @@ T13 [P]
 
 ---
 
-### T6: broker `KeyValidator` + identity context (`validator.go`, `context.go`) [P]
+### T6: broker `KeyValidator` + identity context (`validator.go`, `context.go`) [P] ✅ Done
 
 **What**: gRPC-backed validator that maps `ValidateResponse` → typed `Result`, and typed request-context helpers for identity.
 **Where**: `apps/broker/internal/modules/auth/validator.go` (new), `apps/broker/internal/modules/auth/context.go` (new), `validator_test.go` (new)
