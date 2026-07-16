@@ -162,31 +162,31 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| KEYVAL-01 | P1: Gate requests | Design | Pending |
-| KEYVAL-02 | P1: Gate requests | Design | Pending |
-| KEYVAL-03 | P1: Gate requests | Design | Pending |
-| KEYVAL-04 | P1: Gate requests | Design | Pending |
-| KEYVAL-05 | P1: Gate requests | Design | Pending |
-| KEYVAL-06 | P1: Gate requests | Design | Pending |
-| KEYVAL-07 | P1: Gate requests | Design | Pending |
-| KEYVAL-08 | P1: Expose identity | Design | Pending |
-| KEYVAL-09 | P1: Expose identity | Design | Pending |
-| KEYVAL-10 | P1: Validate contract | Design | Pending |
-| KEYVAL-11 | P1: Validate contract | Design | Pending |
-| KEYVAL-12 | P1: Guard scope | Design | Pending |
-| KEYVAL-13 | P1: Guard scope | Design | Pending |
-| KEYVAL-14 | P2: Usage tracking | Design | Pending |
-| KEYVAL-15 | P2: Usage tracking | Design | Pending |
-| KEYVAL-16 | P2: Usage tracking | Design | Pending |
-| KEYVAL-17 | P2: Retire dead artifacts | Design | Pending |
-| KEYVAL-18 | P2: Retire dead artifacts | Design | Pending |
-| KEYVAL-19 | P2: Retire dead artifacts | Design | Pending |
+| KEYVAL-01 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-02 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-03 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-04 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-05 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-06 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-07 | P1: Gate requests | Execute | ✅ Verified |
+| KEYVAL-08 | P1: Expose identity | Execute | ✅ Verified |
+| KEYVAL-09 | P1: Expose identity | Execute | ✅ Verified |
+| KEYVAL-10 | P1: Validate contract | Execute | ✅ Verified |
+| KEYVAL-11 | P1: Validate contract | Execute | ✅ Verified |
+| KEYVAL-12 | P1: Guard scope | Execute | ✅ Verified |
+| KEYVAL-13 | P1: Guard scope | Execute | ✅ Verified |
+| KEYVAL-14 | P2: Usage tracking | Execute | ✅ Verified |
+| KEYVAL-15 | P2: Usage tracking | Execute | ⚠️ Verified (spec-precision gap — see validation.md) |
+| KEYVAL-16 | P2: Usage tracking | Execute | ✅ Verified |
+| KEYVAL-17 | P2: Retire dead artifacts | Execute | ✅ Verified |
+| KEYVAL-18 | P2: Retire dead artifacts | Execute | ✅ Verified |
+| KEYVAL-19 | P2: Retire dead artifacts | Execute | ✅ Verified |
 
 **ID format:** `KEYVAL-[NUMBER]`
 
 **Status values:** Pending → In Design → In Tasks → Implementing → Verified
 
-**Coverage:** 19 total, 0 mapped to tasks (Tasks phase pending), 0 unmapped.
+**Coverage:** 19 total, 19 mapped to tasks, 0 unmapped. Verified by independent Verifier 2026-07-16 — see `.specs/features/broker-api-key-validation/validation.md` (18/19 fully matched spec-defined outcomes; 1 spec-precision gap on KEYVAL-15's logging sub-clause).
 
 ---
 
