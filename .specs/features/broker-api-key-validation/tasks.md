@@ -277,7 +277,7 @@ T13 [P]
 
 ---
 
-### T8: broker server + main wiring + env
+### T8: broker server + main wiring + env ✅ Done
 
 **What**: Inject the validator into the server, apply the middleware to the optimization group only, dial admin-api, and add config.
 **Where**: `apps/broker/pkg/server/http.go` (Server fields + `NewHTTPServer` + `registerRoutes`), `apps/broker/internal/infra/grpc/client.go` (new `NewClient`), `apps/broker/cmd/main.go` (build client, graceful `Close`), `apps/broker/pkg/env/env_config.go` (+`ADMIN_API_GRPC_ADDR`, `VALIDATE_TIMEOUT_MS`), `apps/broker/app.env` + `.env.example`, `apps/broker/pkg/server/http_test.go` (new)

@@ -14,6 +14,9 @@ type AppEnvConfig struct {
 	EncryptionKey      string `mapstructure:"ENCRYPTION_KEY"`
 	EncryptionKeyBytes []byte
 
+	AdminAPIGRPCAddr  string `mapstructure:"ADMIN_API_GRPC_ADDR"`
+	ValidateTimeoutMs int    `mapstructure:"VALIDATE_TIMEOUT_MS"`
+
 	DBUsername string `mapstructure:"DB_USERNAME"`
 	DBPassword string `mapstructure:"DB_PASSWORD"`
 	DBHost     string `mapstructure:"DB_HOST"`

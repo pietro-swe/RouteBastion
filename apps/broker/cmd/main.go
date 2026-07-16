@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
 	"net/http"
 	"os/signal"
@@ -14,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
-func gracefulShutdown(apiServer *http.Server, done chan bool) {
+func gracefulShutdown(apiServer *http.Server, grpcConn io.Closer, done chan bool) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -26,6 +27,10 @@ func gracefulShutdown(apiServer *http.Server, done chan bool) {
 	defer cancel()
 	if err := apiServer.Shutdown(ctx); err != nil {
 		log.Printf("[Broker] server forced to shutdown with error: %v", err)
+	}
+
+	if err := grpcConn.Close(); err != nil {
+		log.Printf("[Broker] admin-api grpc connection close error: %v", err)
 	}
 
 	log.Println("[Broker] server exiting")
@@ -61,11 +66,11 @@ func main() {
 		tracerProvider.Shutdown(ctx)
 	}()
 
-	server := server.NewHTTPServer(config, tracer)
+	server, grpcConn := server.NewHTTPServer(config, tracer)
 
 	done := make(chan bool, 1)
 
-	go gracefulShutdown(server, done)
+	go gracefulShutdown(server, grpcConn, done)
 
 	serverErr := server.ListenAndServe()
 	if serverErr != nil && serverErr != http.ErrServerClosed {
