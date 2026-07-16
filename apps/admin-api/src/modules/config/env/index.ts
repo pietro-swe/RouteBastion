@@ -23,6 +23,7 @@ const schema = z.object({
 	ADMIN_UI_URL: z.string().default("http://localhost:5173"),
 	THROTTLE_LOGIN_LIMIT: z.coerce.number().default(5),
 	THROTTLE_LOGIN_TTL: z.coerce.number().default(60),
+	GRPC_URL: z.string().default("0.0.0.0:5000"),
 });
 
 const result = schema.safeParse(process.env);

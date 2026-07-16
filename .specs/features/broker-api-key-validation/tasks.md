@@ -177,7 +177,7 @@ T13 [P]
 
 ---
 
-### T4: admin-api gRPC controller + hybrid bootstrap + gRPC e2e
+### T4: admin-api gRPC controller + hybrid bootstrap + gRPC e2e ✅ Done
 
 **What**: Expose `Validate` over gRPC and boot admin-api as a hybrid HTTP+gRPC server; prove it end-to-end with a real gRPC client.
 **Where**: `apps/admin-api/src/modules/api-keys/grpc/api-key-validation.controller.ts` (new), `api-keys.module.ts` (register), `src/main.ts` (hybrid), env schema (`GRPC_URL`), `nest-cli.json` (copy `.proto` into `dist`), `apps/admin-api/test/key-validation.e2e-spec.ts` (new)
