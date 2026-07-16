@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 2,
+  "next_id": 4,
   "lessons": [
     {
       "id": "L-001",
@@ -22,6 +22,42 @@
       ],
       "created": "2026-07-13T18:59:31Z",
       "last_seen": "2026-07-13T18:59:31Z"
+    },
+    {
+      "id": "L-002",
+      "key": "spec_precision_gap::when a spec requires logging a failure assert the log output was actually produced capture redirect the logger not just that the failure didn t propagate",
+      "text": "When a spec requires logging a failure, assert the log output was actually produced (capture/redirect the logger), not just that the failure didn't propagate.",
+      "signal": "spec_precision_gap",
+      "scope": "broker/auth",
+      "status": "candidate",
+      "features": [
+        "broker-api-key-validation"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "KEYVAL-15 — apps/broker/internal/modules/auth/usage_test.go:74-99 (broker/auth)"
+      ],
+      "created": "2026-07-16T18:08:43Z",
+      "last_seen": "2026-07-16T18:08:43Z"
+    },
+    {
+      "id": "L-003",
+      "key": "ac_gap::when a spec lists a concurrency no shared mutable state edge case add an explicit concurrent goroutine or t parallel test rather than relying on a code read argument that the type holds no per call state",
+      "text": "When a spec lists a concurrency/no-shared-mutable-state edge case, add an explicit concurrent-goroutine (or t.Parallel) test rather than relying on a code-read argument that the type holds no per-call state.",
+      "signal": "ac_gap",
+      "scope": "broker/auth",
+      "status": "candidate",
+      "features": [
+        "broker-api-key-validation"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "spec.md Edge Cases — concurrent requests with the same key (KEYVAL-03) (broker/auth)"
+      ],
+      "created": "2026-07-16T18:08:47Z",
+      "last_seen": "2026-07-16T18:08:47Z"
     }
   ]
 }

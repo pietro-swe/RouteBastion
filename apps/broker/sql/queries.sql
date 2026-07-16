@@ -19,63 +19,11 @@ FROM customers AS c
 WHERE c.business_identifier = $1
 LIMIT 1;
 
--- name: GetCustomerByApiKey :one
-SELECT
-  sqlc.embed(c)
-FROM customers AS c
-JOIN api_keys AS ak
-  ON c.id = ak.customer_id
-WHERE ak.key_hash = $1
-LIMIT 1;
-
 -- name: GetCustomerByID :one
 SELECT
   sqlc.embed(c)
 FROM customers AS c
 WHERE c.id = $1
-LIMIT 1;
-
--- API Keys
-
--- name: CreateApiKey :one
-INSERT INTO api_keys (
-  id, key_hash, customer_id, created_at
-) VALUES (
-  $1, $2, $3, $4
-) RETURNING *;
-
--- name: SetApiKeyLastUsedAt :exec
-UPDATE api_keys AS ak
-SET
-	last_used_at = $2
-WHERE ak.id = $1;
-
--- name: RevokeApiKey :exec
-UPDATE api_keys AS ak
-SET
-	revoked_at = $2
-WHERE ak.id = $1 AND ak.revoked_at IS NULL;
-
--- name: RevokeAllApiKeysByCustomerID :exec
-UPDATE api_keys AS ak
-SET
-  revoked_at = $2
-WHERE ak.customer_id = $1 AND ak.revoked_at IS NULL;
-
--- name: GetMostRecentApiKeyByCustomerID :one
-SELECT
-  sqlc.embed(ak)
-FROM api_keys AS ak
-WHERE (ak.customer_id, ak.revoked_at) = ($1, NULL)
-ORDER BY ak.created_at DESC
-LIMIT 1;
-
--- name: GetLastUsedApiKeyByCustomerID :one
-SELECT
-  sqlc.embed(ak)
-FROM api_keys AS ak
-WHERE (ak.customer_id, ak.revoked_at) = ($1, NULL)
-ORDER BY ak.last_used_at DESC NULLS LAST
 LIMIT 1;
 
 -- Providers

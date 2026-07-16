@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
+import { type MicroserviceOptions, Transport } from "@nestjs/microservices";
 import {
 	FastifyAdapter,
 	type NestFastifyApplication,
@@ -23,6 +25,20 @@ async function bootstrap() {
 	if (env === "development") {
 		initDocs(app);
 	}
+
+	app.connectMicroservice<MicroserviceOptions>({
+		transport: Transport.GRPC,
+		options: {
+			package: "routebastion.keyvalidation.v1",
+			protoPath: join(
+				__dirname,
+				"proto/routebastion/keyvalidation/v1/keyvalidation.proto",
+			),
+			url: configService.get("GRPC_URL", { infer: true }),
+		},
+	});
+
+	await app.startAllMicroservices();
 
 	const port = configService.get("PORT", { infer: true });
 

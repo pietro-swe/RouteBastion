@@ -1,8 +1,6 @@
 package env
 
 import (
-	"encoding/base64"
-
 	"github.com/spf13/viper"
 )
 
@@ -11,8 +9,8 @@ type AppEnvConfig struct {
 
 	OtelEndpoint string `mapstructure:"OTEL_ENDPOINT"`
 
-	EncryptionKey      string `mapstructure:"ENCRYPTION_KEY"`
-	EncryptionKeyBytes []byte
+	AdminAPIGRPCAddr  string `mapstructure:"ADMIN_API_GRPC_ADDR"`
+	ValidateTimeoutMs int    `mapstructure:"VALIDATE_TIMEOUT_MS"`
 
 	DBUsername string `mapstructure:"DB_USERNAME"`
 	DBPassword string `mapstructure:"DB_PASSWORD"`
@@ -20,17 +18,6 @@ type AppEnvConfig struct {
 	DBPort     string `mapstructure:"DB_PORT"`
 	DBDatabase string `mapstructure:"DB_DATABASE"`
 	DBSchema   string `mapstructure:"DB_SCHEMA"`
-}
-
-func (c *AppEnvConfig) LoadEncryptionKeyBytes() (err error) {
-	key, err := base64.StdEncoding.DecodeString(c.EncryptionKey)
-	if err != nil {
-		return err
-	}
-
-	c.EncryptionKeyBytes = key
-
-	return nil
 }
 
 func LoadConfig(path string) (config AppEnvConfig, err error) {

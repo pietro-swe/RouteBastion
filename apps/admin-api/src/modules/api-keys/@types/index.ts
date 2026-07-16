@@ -36,3 +36,9 @@ export type ListApiKeysResult = {
 	items: ApiKey[];
 	nextCursor: ApiKeysCursor | null;
 };
+
+export type ApiKeyByHash = {
+	id: string;
+	customerId: string;
+	revokedAt: Date | null;
+};

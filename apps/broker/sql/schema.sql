@@ -45,15 +45,6 @@ CREATE TABLE "customers" (
   "deleted_at" timestamp DEFAULT null
 );
 
-CREATE TABLE "api_keys" (
-  "id" uuid PRIMARY KEY NOT NULL DEFAULT (uuid_generate_v4()),
-  "customer_id" uuid NOT NULL,
-  "key_hash" text UNIQUE NOT NULL,
-  "revoked_at" timestamp DEFAULT null,
-  "last_used_at" timestamp DEFAULT null,
-  "created_at" timestamp NOT NULL DEFAULT (now())
-);
-
 CREATE TABLE "constraints" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (uuid_generate_v4()),
   "customer_id" uuid NOT NULL,
@@ -138,8 +129,6 @@ CREATE TABLE "provider_features" (
   "modified_at" timestamp DEFAULT null
 );
 
-CREATE INDEX "idx_api_keys_customer_id" ON "api_keys" ("customer_id");
-
 CREATE INDEX "idx_constraints_customer_id" ON "constraints" ("customer_id");
 
 CREATE UNIQUE INDEX "idx_unique_constraints_customer_id_kind" ON "constraints" ("customer_id", "kind");
@@ -170,8 +159,6 @@ CREATE INDEX "idx_provider_constraints_provider_id" ON "provider_constraints" ("
 
 CREATE INDEX "idx_provider_features_provider_id" ON "provider_features" ("provider_id");
 
-ALTER TABLE "api_keys" ADD FOREIGN KEY ("customer_id") REFERENCES "customers" ("id");
-
 ALTER TABLE "constraints" ADD FOREIGN KEY ("customer_id") REFERENCES "customers" ("id");
 
 ALTER TABLE "vehicles" ADD FOREIGN KEY ("customer_id") REFERENCES "customers" ("id");
@@ -199,5 +186,3 @@ CREATE INDEX "idx_constraints_active" ON "constraints" ("customer_id") WHERE del
 CREATE INDEX "idx_providers_active" ON "providers" ("id") WHERE deleted_at IS NULL;
 
 CREATE INDEX "idx_optimization_runs_active" ON "optimization_runs" ("optimization_id") WHERE ended_at IS NULL;
-
-CREATE INDEX "idx_api_keys_customer_id_created_at_desc_active" ON "api_keys" ("customer_id", "created_at" DESC) WHERE revoked_at IS NULL;

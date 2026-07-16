@@ -5,6 +5,7 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -14,12 +15,13 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/db"
+	grpcinfra "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/grpc"
+	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/auth"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/health"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/optimization"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/env"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/httputils"
-
-	// "github.com/pietro-swe/RouteBastion/apps/broker/pkg/middlewares"
+	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/middlewares"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -27,12 +29,13 @@ import (
 type Server struct {
 	Port int
 
-	EncryptionKey []byte
-	Trace         trace.Tracer
-	DB            db.DBProvider
+	Trace     trace.Tracer
+	DB        db.DBProvider
+	Validator auth.KeyValidator
+	Usage     auth.UsageRecorder
 }
 
-func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) *http.Server {
+func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer, auth.UsageRecorder) {
 	port, err := strconv.Atoi(config.ServerPort)
 	if err != nil {
 		log.Fatalf("could not cast server port: %v", err)
@@ -47,11 +50,24 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) *http.Server {
 		config.DBSchema,
 	)
 
+	client, closer, err := grpcinfra.NewClient(config.AdminAPIGRPCAddr)
+	if err != nil {
+		log.Fatalf("could not dial admin-api grpc: %v", err)
+	}
+
+	validator := auth.WithTimeout(
+		auth.NewKeyValidator(client),
+		time.Duration(config.ValidateTimeoutMs)*time.Millisecond,
+	)
+
+	usage := auth.NewUsageRecorder(client, 0, 0)
+
 	newServer := &Server{
-		Port:          port,
-		EncryptionKey: config.EncryptionKeyBytes,
-		Trace:         trace,
-		DB:            provider,
+		Port:      port,
+		Trace:     trace,
+		DB:        provider,
+		Validator: validator,
+		Usage:     usage,
 	}
 
 	newServer.registerCustomValidators()
@@ -66,7 +82,7 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) *http.Server {
 		WriteTimeout: 30 * time.Second,
 	}
 
-	return server
+	return server, closer, usage
 }
 
 func (s *Server) registerCustomValidators() {
@@ -88,7 +104,7 @@ func (s *Server) registerRoutes() http.Handler {
 	v1 := router.Group("/v1")
 	{
 		optimizations := v1.Group("/optimizations")
-		// optimizations.Use(middlewares.WithValidAPIKey(s.DB))
+		optimizations.Use(middlewares.WithValidAPIKey(s.Validator, s.Usage))
 		{
 			optimizations.GET(
 				"/sync",

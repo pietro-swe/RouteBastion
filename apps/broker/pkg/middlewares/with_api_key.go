@@ -4,40 +4,44 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/db"
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/db/generated"
+	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/auth"
 )
 
-func WithValidAPIKey(provider db.DBProvider) gin.HandlerFunc {
-	return func(ctx *gin.Context) {
-		const apiKeyHeader string = "RouteBastion-API-Key"
+const apiKeyHeader = "RouteBastion-API-Key"
 
-		apiKey := ctx.GetHeader(apiKeyHeader)
+// WithValidAPIKey gates a route on a valid, active RouteBastion API key.
+// Missing/malformed tokens are rejected locally with no gRPC call; revoked
+// and not-found tokens get an identical 401 (KEYVAL-06); a validator error
+// (transport failure, timeout, unexpected status) fails closed with 503.
+// On success, usage is recorded asynchronously and never blocks the request.
+func WithValidAPIKey(v auth.KeyValidator, u auth.UsageRecorder) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token := c.GetHeader(apiKeyHeader)
 
-		if apiKey == "" {
-			ctx.AbortWithStatusJSON(
-				http.StatusUnauthorized,
-				gin.H{
-					"error": "API Key header is missing",
-				},
-			)
-
+		if token == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "API key is missing"})
 			return
 		}
 
-		queries := generated.New(provider.GetConn())
-		_, err := queries.GetCustomerByApiKey(ctx, apiKey)
+		if !auth.IsWellFormed(token) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "API key is malformed"})
+			return
+		}
+
+		result, err := v.Validate(c.Request.Context(), token)
 		if err != nil {
-			ctx.AbortWithStatusJSON(
-				http.StatusInternalServerError,
-				gin.H{
-					"error": "Failed to validate API key",
-				},
-			)
-
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "unable to validate API key"})
 			return
 		}
 
-		ctx.Next()
+		if result.Status != auth.Active {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid API key"})
+			return
+		}
+
+		ctx := auth.SetIdentity(c.Request.Context(), result.CustomerID, result.APIKeyID)
+		c.Request = c.Request.WithContext(ctx)
+		u.Record(result.APIKeyID)
+		c.Next()
 	}
 }

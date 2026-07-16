@@ -1,5 +1,6 @@
 import type {
 	ApiKey,
+	ApiKeyByHash,
 	CreateApiKeyData,
 	ListApiKeysParams,
 	ListApiKeysResult,
@@ -15,4 +16,6 @@ export abstract class ApiKeysRepository {
 		name: string,
 	): Promise<ApiKey>;
 	abstract revoke(customerId: string, id: string): Promise<void>;
+	abstract getByKeyHash(keyHash: string): Promise<ApiKeyByHash | null>;
+	abstract touchLastUsed(id: string): Promise<void>;
 }

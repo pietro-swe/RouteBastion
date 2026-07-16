@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package routebastion.keyvalidation.v1;
+
+option go_package = "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/grpc/gen/keyvalidationv1;keyvalidationv1";
+
+// KeyValidationService lets a service (the broker) validate a RouteBastion
+// API key against admin-api, the single owner of API keys, and record
+// best-effort usage for a validated key.
+service KeyValidationService {
+  rpc Validate(ValidateRequest) returns (ValidateResponse);
+  rpc RecordUsage(RecordUsageRequest) returns (RecordUsageResponse);
+}
+
+enum KeyStatus {
+  KEY_STATUS_UNSPECIFIED = 0;
+  KEY_STATUS_ACTIVE = 1;
+  KEY_STATUS_REVOKED = 2;
+  KEY_STATUS_NOT_FOUND = 3;
+}
+
+message ValidateRequest {
+  string token = 1;
+}
+
+message ValidateResponse {
+  KeyStatus status = 1;
+  string customer_id = 2;
+  string api_key_id = 3;
+}
+
+message RecordUsageRequest {
+  string api_key_id = 1;
+}
+
+message RecordUsageResponse {}

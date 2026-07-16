@@ -20,6 +20,18 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: test/auth.e2e-spec.ts:96-102 (AUTH-04) (admin-api/e2e;auth;error-responses)
 - last seen: 2026-07-13T18:59:31Z
 
+### L-002 — When a spec requires logging a failure, assert the log output was actually produced (capture/redirect the logger), not just that the failure didn't propagate.
+- signal: `spec_precision_gap` · recurrence: 1 feature(s) · scope: `broker/auth` · harmful: 0
+- features: broker-api-key-validation
+- evidence: KEYVAL-15 — apps/broker/internal/modules/auth/usage_test.go:74-99 (broker/auth)
+- last seen: 2026-07-16T18:08:43Z
+
+### L-003 — When a spec lists a concurrency/no-shared-mutable-state edge case, add an explicit concurrent-goroutine (or t.Parallel) test rather than relying on a code-read argument that the type holds no per-call state.
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `broker/auth` · harmful: 0
+- features: broker-api-key-validation
+- evidence: spec.md Edge Cases — concurrent requests with the same key (KEYVAL-03) (broker/auth)
+- last seen: 2026-07-16T18:08:47Z
+
 ## Quarantined (failed when applied — ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

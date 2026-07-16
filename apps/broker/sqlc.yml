@@ -6,7 +6,6 @@ overrides:
       customer: "ModelCustomer"
       limitation: "ModelLimitation"
       provider: "ModelProvider"
-      api_key: "ModelApiKey"
       vehicle: "ModelVehicle"
 
 sql:
