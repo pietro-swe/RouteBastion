@@ -16,6 +16,7 @@
     "vue.volar",
     "redhat.vscode-yaml",
     "tomoki1207.pdf",
-    "bierner.markdown-mermaid"
+    "bierner.markdown-mermaid",
+    "bufbuild.vscode-buf"
   ]
 }
