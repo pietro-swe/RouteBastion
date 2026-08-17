@@ -74,9 +74,11 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 
 1. **(PROV-01)** WHEN an admin submits a valid provider — `name`, ≥1 access method each with a `communicationMethodId` that exists in `communication_methods` and a valid `url`, `supportsAsyncOperations`, and `maxWaypointsPerRequest` — THEN the system SHALL persist the provider row plus all sub-entities in a **single transaction** and return **201** with the full aggregate (`id`, `name`, `accessMethods[]` with ids, `supportsAsyncOperations`, `maxWaypointsPerRequest`, `createdAt`, `modifiedAt: null`).
 2. **(PROV-02)** WHEN the submitted `name` matches an existing **non-deleted** provider THEN the system SHALL reject with **409** and persist nothing.
-3. **(PROV-03)** WHEN the submission has **zero** access methods THEN the system SHALL reject with **400** (≥1 required) and persist nothing.
-4. **(PROV-04)** WHEN an access method has an empty/invalid `url`, or a `communicationMethodId` that is missing/non-integer/non-positive, THEN the system SHALL reject with **400** and persist nothing.
-5. **(PROV-05)** WHEN `maxWaypointsPerRequest` is missing, `< 1`, or non-integer, or `supportsAsyncOperations` is missing/non-boolean, or `name` is blank THEN the system SHALL reject with **400** and persist nothing.
+3. **(PROV-03)** WHEN the submission has **zero** access methods THEN the system SHALL reject with **422** (≥1 required) and persist nothing.
+4. **(PROV-04)** WHEN an access method has an empty/invalid `url`, or a `communicationMethodId` that is missing/non-integer/non-positive, THEN the system SHALL reject with **422** and persist nothing.
+5. **(PROV-05)** WHEN `maxWaypointsPerRequest` is missing, `< 1`, or non-integer, or `supportsAsyncOperations` is missing/non-boolean, or `name` is blank THEN the system SHALL reject with **422** and persist nothing.
+
+> **Status code note (corrected 2026-08-17):** PROV-03/04/05/12 are schema-shape violations caught by the global `ZodValidationPipe` before the request reaches the service. This codebase's `ZodExceptionFilter` (`zod-exception.filter.ts`) has always mapped `ZodValidationException` to **422 Unprocessable Entity** — confirmed by existing precedent in `customers`, `admins`, `api-keys`, and `set-password` e2e suites, all asserting 422. The original spec/design draft assumed 400 without checking this. **400 is reserved for the service-thrown `ValidationException`** (PROV-24 — a well-formed but nonexistent `communicationMethodId`, discovered only after the pipe passes), which the controller maps to `BadRequestException` explicitly. Changing the global filter to 400 everywhere was considered and rejected: it would touch 4 already-shipped, already-tested modules outside this feature's scope for no functional gain.
 6. **(PROV-06)** WHEN any part of the aggregate write fails THEN the system SHALL **roll back the entire create** — no provider, access-method, feature, or constraint row is left behind.
 
 **Independent Test**: In the UI, open "New provider", add a name + two access methods + async toggle + waypoints, save, and see it appear in the list; repeat with a duplicate name / zero methods / waypoints 0 and see field errors + no row created.
@@ -109,7 +111,7 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 
 1. **(PROV-10)** WHEN an admin submits a valid update THEN the system SHALL apply all changes in a **single transaction**: `name`, features, and constraints updated in place; access methods **diffed** (new inserted, existing updated, removed **soft-deleted**); and return **200** with the updated aggregate and a non-null `modifiedAt`.
 2. **(PROV-11)** WHEN an admin removes an access method in the edit form THEN the system SHALL **soft-delete** that access-method row (retained, not hard-deleted) while the provider retains ≥1 active method.
-3. **(PROV-12)** WHEN an update would leave the provider with **zero active** access methods THEN the system SHALL reject with **400** and change nothing.
+3. **(PROV-12)** WHEN an update would leave the provider with **zero active** access methods THEN the system SHALL reject with **422** and change nothing (see status code note under PROV-03/04/05).
 4. **(PROV-13)** WHEN the updated `name` collides with a **different** non-deleted provider THEN the system SHALL reject with **409** and change nothing.
 5. **(PROV-14)** WHEN the target provider does not exist or is soft-deleted THEN the system SHALL return **404**.
 6. **(PROV-15)** WHEN any part of the update fails THEN the system SHALL **roll back the entire update** (no partial change).
@@ -169,13 +171,13 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 
 ## Edge Cases
 
-- **(PROV-04/05)** WHEN `name` is whitespace-only THEN system SHALL trim and reject as blank (**400**).
+- **(PROV-04/05)** WHEN `name` is whitespace-only THEN system SHALL trim and reject as blank (**422**).
 - **(PROV-01)** WHEN a provider has two access methods with the **same** `communicationMethodId` but **different** URLs THEN system SHALL accept both.
-- **(PROV-04)** WHEN a submission contains two **identical** `(communicationMethodId, url)` access methods THEN system SHALL reject (**400**) as a duplicate.
+- **(PROV-04)** WHEN a submission contains two **identical** `(communicationMethodId, url)` access methods THEN system SHALL reject (**422**) as a duplicate.
 - **(PROV-04)** WHEN the access method is the Protocol Buffers one with a non-http(s) `url` (e.g. `host:50051`) THEN system SHALL accept it (scheme-permissive URL validation).
 - **(PROV-24)** WHEN `communicationMethodId` references a row that exists THEN system SHALL accept it regardless of how many rows the table holds — adding a third method is an `INSERT`, never a code change.
 - **(PROV-21)** WHEN the migration runs against the empty `provider_access_methods` table THEN the column conversion SHALL need **no data backfill**; the FK SHALL be added only after the lookup rows are seeded.
-- **(PROV-05)** WHEN `maxWaypointsPerRequest` is `0`, negative, or fractional THEN system SHALL reject (**400**); a large positive integer within PG `integer` range SHALL be accepted.
+- **(PROV-05)** WHEN `maxWaypointsPerRequest` is `0`, negative, or fractional THEN system SHALL reject (**422**); a large positive integer within PG `integer` range SHALL be accepted.
 - **(PROV-02/13)** WHEN two creates race on the same active `name` THEN the DB partial-unique index SHALL reject the second (**409**).
 - **(PROV-07)** WHEN the list is paginated THEN ordering SHALL be stable across pages (cursor-based, mirroring customers).
 
@@ -227,4 +229,4 @@ How we know the feature is successful:
 - [ ] The `communication_method` PG enum no longer exists; the values live in a seeded lookup table and reach the UI select through `GET /providers/communication-methods`.
 - [ ] No partial provider is ever observable — every failed write leaves the database unchanged.
 - [ ] Duplicate active names are rejected (409); a name freed by soft-delete can be reused.
-- [ ] Tests pass covering happy + non-happy paths: `admin-api` unit (service/repo), `admin-api` e2e (all status codes: 201/200/204/400/404/409), `admin-ui` component (list render, form validation errors, delete confirmation).
+- [ ] Tests pass covering happy + non-happy paths: `admin-api` unit (service/repo), `admin-api` e2e (all status codes: 201/200/204/400/404/409/422), `admin-ui` component (list render, form validation errors, delete confirmation).

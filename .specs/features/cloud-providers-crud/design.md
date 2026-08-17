@@ -91,7 +91,7 @@ graph TD
 | ---- | ------ | -------------------- | --- |
 | `communication_method` representation | **`communication_methods` lookup table** keyed by a non-incremental integer `id` + `label`; PG enum type dropped | Keep the PG enum | User decision. A table can be read over an endpoint to populate the UI select; adding a method becomes an `INSERT` instead of a migration + rebuild of both apps. |
 | Access-method wire shape | `communicationMethodId: number` | `communicationMethod: "http"` (code string) | **Forced consequence** of the table having no `code` column — `label` is display text and unstable, so the integer `id` is the only stable identifier the API can expose. |
-| Method validation | `z.int().positive()` + server-side existence check against the table → 400 | `z.enum([...])` in contracts | User decision. Hardcoding the enum in contracts would defeat the point of making the values data. |
+| Method validation | `z.int().positive()` (shape, 422 via the pipe) + server-side existence check against the table (400 via service `ValidationException`) | `z.enum([...])` in contracts | User decision. Hardcoding the enum in contracts would defeat the point of making the values data. |
 | Lookup endpoint | `GET /providers/communication-methods` (nested) | Top-level `/communication-methods` | User decision. Declared before any `:id` GET route. |
 | Atomicity | **Aggregate-level repository methods**; `db.transaction` lives inside `DrizzleProvidersRepository` | `TransactionManager` port (Unit of Work) passing `tx` into the service | Keeps the ORM transaction type out of the service layer; preserves the fake-repo unit-test pattern; no new infra abstraction for a single-module aggregate. |
 | UI repeater | **Local reactive array + manual zod validation on submit** | Indexed field names (`accessMethods[0].url`) inside `<Form>` | Avoids the orphaned-state defect in `@primevue/forms@4.5.5` (see Risks R-01). Deterministic and directly assertable in component tests. |
@@ -125,9 +125,9 @@ Following the Knowledge Verification Chain. Everything below was verified agains
 | `https://routes.googleapis.com/x` | `true` | accept |
 | `host:50051` | `true` | accept (PROV-04 edge case) |
 | `routes.googleapis.com:443` | `true` | accept |
-| `""` | `false` | reject 400 |
-| `not a url` | `false` | reject 400 |
-| `http://` | `false` | reject 400 |
+| `""` | `false` | reject 422 |
+| `not a url` | `false` | reject 422 |
+| `http://` | `false` | reject 422 |
 
 ### 4. Migration workflow — verified in repo
 
@@ -256,13 +256,15 @@ uniqueIndex("customers_business_identifier_unique")
 | Route | Success | Errors |
 | ----- | ------- | ------ |
 | `GET /providers/communication-methods` | `200` `ListCommunicationMethodsOutput` | `401` |
-| `POST /providers` | `201` `ProviderOutput` | `400` (zod **or** unknown `communicationMethodId`) · `409` |
+| `POST /providers` | `201` `ProviderOutput` | `422` (zod shape) · `400` (unknown `communicationMethodId`) · `409` |
 | `GET /providers?cursor=&search=` | `200` `ListProvidersOutput` | — |
-| `PUT /providers/:id` | `200` `ProviderOutput` | `400` · `404` · `409` |
+| `PUT /providers/:id` | `200` `ProviderOutput` | `422` (zod shape) · `400` (unknown `communicationMethodId`) · `404` · `409` |
 | `DELETE /providers/:id` | `204` (no body) | `404` |
 
+> **Corrected 2026-08-17**: the global `ZodValidationPipe` + this codebase's `ZodExceptionFilter` map every schema-shape violation (`ZodValidationException`) to **422**, not 400 — confirmed precedent across `customers`/`admins`/`api-keys`/`set-password` e2e suites. `400` is reserved for the service-thrown `ValidationException` (an id that passes shape validation but doesn't exist in `communication_methods`). The original draft above conflated the two; `spec.md` PROV-03/04/05/12 carries the full note.
+
 - **Route ordering**: `@Get("communication-methods")` MUST be declared **before** any `@Get(":id")`. Today no such route exists (only `PUT`/`DELETE` use `:id`, different verbs), so there is no live conflict — the ordering is a guard rail against a future `GET /providers/:id` silently swallowing the literal path.
-- **Dependencies**: `ProvidersService`; `ParseUUIDPipe` on `:id`; global `ZodValidationPipe` handles schema-level 400.
+- **Dependencies**: `ProvidersService`; `ParseUUIDPipe` on `:id`; global `ZodValidationPipe` handles schema-level 422 (see correction above).
 - **Reuses**: `CustomersController` verbatim, extending the error branch to three arms: `ValidationException → BadRequest`, `AlreadyExistsException → Conflict`, else `NotFound`.
 
 ### 6. `ProvidersModule` + `DatabaseModule` wiring
@@ -463,7 +465,7 @@ type ListProvidersResult = { items: ProviderAggregate[]; nextCursor: ProvidersCu
 
 | Error scenario | Handling | User impact |
 | -------------- | -------- | ----------- |
-| Invalid body (blank name, 0 access methods, bad URL, non-positive/non-integer method id, waypoints < 1 / fractional, duplicate access methods) | Global `ZodValidationPipe` → `ZodExceptionFilter` → **400**; nothing persisted | Dialog stays open with field-level / per-row errors (PROV-20) |
+| Invalid body (blank name, 0 access methods, bad URL, non-positive/non-integer method id, waypoints < 1 / fractional, duplicate access methods) | Global `ZodValidationPipe` → `ZodExceptionFilter` → **422** (established codebase convention, see correction under Component 5); nothing persisted | Dialog stays open with field-level / per-row errors (PROV-20) |
 | `communicationMethodId` well-formed but not in the lookup table | Service returns `ValidationException` → `BadRequestException` → **400**; nothing persisted (PROV-24) | Per-row error on the method select |
 | Unknown method id slips past the service check (race with a row deletion) | FK violation `23503` inside the transaction → whole write rolls back → mapped to **400** | Nothing persisted |
 | Lookup endpoint fails while the dialog opens | UI keeps the dialog usable but the select is empty and submit is blocked with an explanatory message | User retries instead of submitting an id the server would reject |
@@ -535,12 +537,12 @@ type ListProvidersResult = { items: ProviderAggregate[]; nextCursor: ProvidersCu
 | ----------- | --------------------- |
 | PROV-01, PROV-06 | `createAggregate` (single `db.transaction`), `providerOutputSchema` |
 | PROV-02 | Service pre-check + `providers_name_unique` partial index + `23505` mapping |
-| PROV-03, PROV-04, PROV-05 | Contracts validation rules → `ZodValidationPipe` → 400 |
+| PROV-03, PROV-04, PROV-05 | Contracts validation rules → `ZodValidationPipe` → 422 |
 | PROV-07, PROV-09 | `list` (active only, cursor, batch-loaded aggregates, `nextCursor`) + `ProvidersView` empty state |
 | PROV-08 | `ilike(providers.name, %search%)` |
 | PROV-10, PROV-15 | `updateAggregate` (single transaction, in-place scalars, access-method diff) |
 | PROV-11 | Diff branch: absent active row → `SET deleted_at` |
-| PROV-12 | `accessMethods.min(1)` → 400 before any write |
+| PROV-12 | `accessMethods.min(1)` → 422 before any write |
 | PROV-13 | Update pre-check (owner ≠ id) + index + `23505` |
 | PROV-14, PROV-17 | `getByID` filtered by `deleted_at IS NULL` → `NotFoundException` |
 | PROV-16 | `softDelete` + 204 |
