@@ -306,3 +306,33 @@ describe("ProvidersService.update — name conflict", () => {
 		expect(error).toBeInstanceOf(AlreadyExistsException);
 	});
 });
+
+describe("ProvidersService.delete", () => {
+	let repo: ProvidersRepository;
+	let service: ProvidersService;
+	const id = "018f8c2a-0000-7000-8000-000000000000";
+
+	beforeEach(() => {
+		repo = makeRepo();
+		service = makeService(repo);
+	});
+
+	it("returns NotFoundException for a missing provider", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(null);
+
+		const [error] = await service.delete(id);
+
+		expect(error).toBeInstanceOf(NotFoundException);
+		expect(repo.softDelete).not.toHaveBeenCalled();
+	});
+
+	it("soft-deletes an existing provider", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+
+		const [error, value] = await service.delete(id);
+
+		expect(error).toBeNull();
+		expect(value).toBeNull();
+		expect(repo.softDelete).toHaveBeenCalledWith(id);
+	});
+});

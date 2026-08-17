@@ -6,7 +6,9 @@ import {
 	Body,
 	ConflictException,
 	Controller,
+	Delete,
 	Get,
+	HttpCode,
 	HttpStatus,
 	NotFoundException,
 	Param,
@@ -18,6 +20,7 @@ import {
 import {
 	ApiBadRequestResponse,
 	ApiConflictResponse,
+	ApiNoContentResponse,
 	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
@@ -108,6 +111,21 @@ export class ProvidersController {
 		}
 
 		return output;
+	}
+
+	@Delete(":id")
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@ApiNoContentResponse({ description: "Successfully deleted the provider" })
+	@ApiNotFoundResponse({
+		type: ErrorOutput.Output,
+		description: "No provider found with the provided ID",
+	})
+	async delete(@Param("id", ParseUUIDPipe) id: string): Promise<void> {
+		const [error] = await this.service.delete(id);
+
+		if (error) {
+			throw this.toHttpException(error);
+		}
 	}
 
 	private toHttpException(

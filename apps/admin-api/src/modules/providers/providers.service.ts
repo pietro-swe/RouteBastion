@@ -135,6 +135,18 @@ export class ProvidersService {
 		}
 	}
 
+	async delete(id: string): Promise<Result<NotFoundException, null>> {
+		const existing = await this.repository.getByID(id);
+
+		if (!existing) {
+			return [new NotFoundException("Provider not found"), null];
+		}
+
+		await this.repository.softDelete(id);
+
+		return [null, null];
+	}
+
 	private async findUnknownCommunicationMethodId(
 		accessMethods: AccessMethodInput[],
 	): Promise<ValidationException | null> {

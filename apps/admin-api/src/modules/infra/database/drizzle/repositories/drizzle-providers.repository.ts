@@ -393,8 +393,11 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 		}
 	}
 
-	softDelete(_id: string): Promise<void> {
-		throw new Error("not implemented");
+	async softDelete(id: string): Promise<void> {
+		await this.drizzle.db
+			.update(providers)
+			.set({ deletedAt: new Date() })
+			.where(eq(providers.id, id));
 	}
 
 	async listCommunicationMethods(): Promise<CommunicationMethod[]> {

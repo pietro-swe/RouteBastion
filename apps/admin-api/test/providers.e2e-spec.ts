@@ -540,3 +540,74 @@ describe("PUT /providers/:id — access-method diff", () => {
 		expect(await snapshotProvider(providerA.body.id)).toEqual(before);
 	});
 });
+
+describe("DELETE /providers/:id — happy path", () => {
+	it("deletes a provider (204) and it disappears from GET /providers (PROV-16)", async () => {
+		const created = await createProvider();
+
+		const res = await agent.delete(`/providers/${created.body.id}`);
+		expect(res.status).toBe(204);
+
+		const list = await agent.get("/providers");
+		expect(
+			list.body.items.some(
+				(item: { id: string }) => item.id === created.body.id,
+			),
+		).toBe(false);
+	});
+
+	it("allows a new provider to reuse the freed name after deletion (201, PROV-18)", async () => {
+		const created = await createProvider({ name: "Freed Name" });
+		await agent.delete(`/providers/${created.body.id}`);
+
+		const res = await createProvider({ name: "Freed Name" });
+		expect(res.status).toBe(201);
+	});
+});
+
+describe("DELETE /providers/:id — not found", () => {
+	it("returns 404 for an unknown id", async () => {
+		const res = await agent.delete(
+			"/providers/018f8c2a-0000-7000-8000-0000000000ff",
+		);
+		expect(res.status).toBe(404);
+	});
+
+	it("returns 404 on a second delete of the same id (PROV-17)", async () => {
+		const created = await createProvider();
+
+		const first = await agent.delete(`/providers/${created.body.id}`);
+		expect(first.status).toBe(204);
+
+		const second = await agent.delete(`/providers/${created.body.id}`);
+		expect(second.status).toBe(404);
+	});
+});
+
+describe("DELETE /providers/:id — soft-delete semantics", () => {
+	it("leaves sub-rows in the DB but unreachable through the API (R-06)", async () => {
+		const created = await createProvider();
+		const accessMethodId = created.body.accessMethods[0].id;
+
+		await agent.delete(`/providers/${created.body.id}`);
+
+		const accessMethodRow = await pool.query(
+			"SELECT id FROM provider_access_methods WHERE id = $1",
+			[accessMethodId],
+		);
+		expect(accessMethodRow.rows).toHaveLength(1);
+
+		const featuresRow = await pool.query(
+			"SELECT id FROM provider_features WHERE provider_id = $1",
+			[created.body.id],
+		);
+		expect(featuresRow.rows).toHaveLength(1);
+
+		const getRes = await agent.get("/providers");
+		expect(
+			getRes.body.items.some(
+				(item: { id: string }) => item.id === created.body.id,
+			),
+		).toBe(false);
+	});
+});
