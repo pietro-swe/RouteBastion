@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { resolveNavigation, routes } from "./index";
+import { createPinia, setActivePinia } from "pinia";
+import { beforeEach, describe, expect, it } from "vitest";
+import router, { resolveNavigation, routes } from "./index";
 
 describe("resolveNavigation", () => {
 	it("redirects to login when a protected route is opened without a session (AUTH-09)", () => {
@@ -21,5 +22,18 @@ describe("resolveNavigation", () => {
 	it("allows routes with no auth meta", () => {
 		expect(resolveNavigation({}, false)).toBe(true);
 		expect(resolveNavigation({}, true)).toBe(true);
+	});
+});
+
+describe("providers route", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		localStorage.clear();
+	});
+
+	it("resolves an unauthenticated visit to the providers path to the login route", async () => {
+		await router.push(routes.Providers);
+
+		expect(router.currentRoute.value.path).toBe(routes.Login);
 	});
 });

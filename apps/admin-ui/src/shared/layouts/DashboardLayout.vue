@@ -23,6 +23,12 @@ import { routes } from "@/router";
 				>
 					Customers
 				</RouterLink>
+				<RouterLink
+					:to="routes.Providers"
+					class="rounded px-3 py-2 hover:bg-surface-100"
+				>
+					Providers
+				</RouterLink>
 			</nav>
 		</aside>
 		<main class="flex-1 p-6">

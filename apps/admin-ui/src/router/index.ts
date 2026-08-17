@@ -11,6 +11,7 @@ export const routes = {
 	Admins: "/dashboard/admins",
 	Customers: "/dashboard/customers",
 	ApiKeys: "/dashboard/customers/:customerId/api-keys",
+	Providers: "/dashboard/providers",
 } as const;
 
 declare module "vue-router" {
@@ -86,6 +87,12 @@ const router = createRouter({
 					path: "customers/:customerId/api-keys",
 					name: "ApiKeys",
 					component: () => import("@/modules/api-keys/views/ApiKeysView.vue"),
+				},
+				{
+					path: "providers",
+					name: "Providers",
+					component: () =>
+						import("@/modules/providers/views/ProvidersView.vue"),
 				},
 			],
 		},
