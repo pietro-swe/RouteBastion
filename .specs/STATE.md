@@ -20,27 +20,31 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 | AD-008 | active | 2026-07-12 | Todas as rotas de back-office do admin-api (`/admins`, `/customers`, `/api-keys`, futuras) exigem JWT via guard global; **só** `/auth/*`, health e docs são `@Public`. e2e existentes autenticam via login helper. | O guard global é o ponto da auth; deixar back-office aberto contradiz o objetivo. Decisão do usuário na Phase 3. |
 | AD-009 | active | 2026-07-16 | Validação de API key broker↔admin-api = **gRPC**. admin-api roda servidor **híbrido HTTP+gRPC** (`connectMicroservice` + `startAllMicroservices`); proto compartilhado em `apps/packages/proto/`; **buf** gera stubs Go, NestJS carrega o `.proto` em runtime via **`@grpc/proto-loader`** (sem codegen TS). | Feature `broker-api-key-validation`; honra a intenção de arquitetura gRPC; casa com o doc oficial NestJS gRPC. |
 | AD-010 | active | 2026-07-16 | Endpoints gRPC internos (service-to-service) são **`@Public()`** (isentos do `JwtAuthGuard` global, AD-005); authZ do chamador é no nível de **rede/mesh** (network policy / mTLS), não app-layer, salvo se a feature disser o contrário. | A8 defere segurança de canal para deployment; mantém a feature focada; guard de shared-secret é add futuro fácil. |
+| AD-011 | active | 2026-08-11 | Escritas de agregado multi-tabela no `admin-api` são **atômicas via `db.transaction` dentro da implementação Drizzle do repositório**, exposta por métodos de nível de agregado (`createAggregate`/`updateAggregate`). O service permanece agnóstico de transação — nenhum `tx` cruza a porta do repositório. | Definido na feature `cloud-providers-crud`; mantém services testáveis com repositório fake (padrão `customers`) e evita introduzir uma abstração de Unit of Work antes de haver um caso multi-módulo. |
 
 ---
 
 ## Handoff
 
-**Última atualização:** 2026-07-16
+**Última atualização:** 2026-08-17
 
-**Feature concluída:** `broker-api-key-validation` (`.specs/features/broker-api-key-validation/`). Branch: `feat/api-key-grpc-validation` (base: `main`, ainda não pushada/PR aberto).
+**Feature anterior:** `broker-api-key-validation` — concluída, verificada (Verifier PASS, 0e49d65) e **já mergeada em `main` e pushada** (`feat/api-key-grpc-validation` confirmado ancestor de `main`; `main` em sync com `origin/main`). Nada pendente aqui.
 
-**Fase concluída:** Specify (✅) → Design (✅ Approved, AD-009/AD-010) → Tasks (✅ Approved, 14 tasks / 5 fases) → **Execute COMPLETO** (inline, sem sub-agents por diretiva do usuário) → **Verifier PASS**.
+**Feature atual:** `cloud-providers-crud` (`.specs/features/cloud-providers-crud/`). Trabalho de spec/design feito direto em `main` (commits `5b2db7c`, `4f2e4eb`), sem branch de feature dedicada ainda.
 
-**Progresso do Execute (14/14 tasks, 1 commit por task):**
-- ✅ **Phase 1** (contrato+codegen): ac3ac38 (T1 proto+buf), 651ce1a (T2 stubs Go).
-- 🔧 **Fix pré-existente** 8694e36: `pkg/httputils/custom_validators.go` importava `internal/modules/vehicle` (pacote inexistente, quebrava `go build ./...` já em `main` antes desta feature) → repontado para `internal/infra/db/generated` (mesmo `CargoKind`).
-- ✅ **Phase 2** (admin-api Validate, P1): 54ee076 (T3 service+repo), d4d772e (T4 controller+hybrid bootstrap+e2e — proto symlinkado em `src/proto/` pois nest-cli assets só alcança `src`).
-- ✅ **Phase 3** (broker gate, P1 — checkpoint demoable): 979f4d8 (T5 regex), acaa73e (T6 validator+ctx), e44abe7 (T7 middleware), 78a31e6 (T8 wiring+timeout decorator).
-- ✅ **Phase 4** (usage tracking, P2): b50fc60 (T9 RecordUsage e2e), a662da6 (T10 dispatcher), bc01ed1 (T11 wiring).
-- ✅ **Phase 5** (cleanup, P2): b121cae (T12 drop query), f033183 (T13 drop `pkg/crypto`), 60005e8 (T14 drop `api_keys` table — migração 000002, testada up→down→up contra `broker-database` ao vivo; `customers` retido).
-- ✅ **Verifier PASS** (0e49d65): 18/19 ACs bateram o outcome exato do spec (1 spec-precision gap: KEYVAL-15 log não testado), 3/3 mutantes mortos. admin-api unit 91 · e2e 65 · broker 32 testes · tudo verde. Gaps viraram lições L-002/L-003 (não fix tasks — não bloqueantes).
+**Fase concluída:** Specify (✅) → Design (✅ Approved — AD-011 registrada acima) → **Tasks (✅ Approved, 17 tasks / 4 fases)**.
 
-**Estado atual:** feature 100% completa e verificada, **branch local, não pushada, sem PR**. Próximo passo natural: decidir push + PR (perguntar ao usuário antes de qualquer `git push`).
+**Breakdown:** Phase 1 (T1–T3: migration A do índice parcial → migration B do lookup `communication_methods`; contracts `[P]`) · Phase 2 (T4–T9: backend admin-api, **1 endpoint por task**, T5 é o walking skeleton) · Phase 3 (T10–T16: admin-ui) · Phase 4 (T17: docs/ERD). Coverage: 25/25 requisitos mapeados, 0 unmapped.
+
+**Decisões de tooling (usuário):** `context7` MCP para Drizzle/zod/PrimeVue/NestJS; `chrome-devtools` MCP na Phase 3; skill `coding-guidelines` antes de cada task de implementação. **Modo de execução (inline vs. 1 worker por fase) ainda NÃO escolhido** — a oferta de sub-agents (4 fases > 3) deve ser reapresentada ao iniciar o Execute.
+
+**Próximo passo:** iniciar o Execute a partir de T1. **Sem bloqueios** — Docker foi religado e verificado (daemon `29.7.2`).
+
+**Baselines verificados (2026-08-17, antes de qualquer task):** contracts 4 files/58 tests ✅ · admin-api unit 14 files/91 tests ✅ · admin-ui 30 files/101 tests ✅ (`pnpm --filter admin-ui exec vitest run` — não existe script `test`) · admin-api e2e 9 files/65 tests ✅ (~30s).
+
+**Arquivos não commitados:** `.specs/STATE.md` (AD-011 + este handoff) e `.specs/features/cloud-providers-crud/tasks.md` (novo).
+
+**Branch:** `main`.
 
 **Notas técnicas para reaproveitar:**
 - `apps/packages/proto/` é a área compartilhada de protos; `buf generate` (BSR remote plugins, sem protoc local) gera para um `gen/go` scratch, depois os `.pb.go` são movidos manualmente para `apps/broker/internal/infra/grpc/gen/keyvalidationv1/` (scratch é gitignored).
