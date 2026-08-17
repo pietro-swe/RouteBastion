@@ -14,7 +14,7 @@ async function insertProvider(
 	return result.rows[0];
 }
 
-beforeAll(async () => {
+beforeAll(() => {
 	pool = new Pool({ connectionString: process.env.DATABASE_URL });
 });
 
