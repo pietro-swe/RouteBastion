@@ -1,5 +1,12 @@
 import { isNull, sql } from "drizzle-orm";
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+	index,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid,
+} from "drizzle-orm/pg-core";
 
 export const providers = pgTable(
 	"providers",
@@ -13,5 +20,9 @@ export const providers = pgTable(
 	},
 	(table) => [
 		index("idx_providers_active").on(table.id).where(isNull(table.deletedAt)),
+		// Partial unique index so a name freed by a soft-delete can be reused.
+		uniqueIndex("providers_name_unique")
+			.on(table.name)
+			.where(sql`${table.deletedAt} IS NULL`),
 	],
 );
