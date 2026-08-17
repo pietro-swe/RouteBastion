@@ -185,39 +185,39 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
-| -------------- | ----- | ----- | ------ |
-| PROV-01 | P1: Register | Design | In Design |
-| PROV-02 | P1: Register | Design | In Design |
-| PROV-03 | P1: Register | Design | In Design |
-| PROV-04 | P1: Register | Design | In Design |
-| PROV-05 | P1: Register | Design | In Design |
-| PROV-06 | P1: Register | Design | In Design |
-| PROV-07 | P1: Browse & search | Design | In Design |
-| PROV-08 | P1: Browse & search | Design | In Design |
-| PROV-09 | P1: Browse & search | Design | In Design |
-| PROV-10 | P1: Edit | Design | In Design |
-| PROV-11 | P1: Edit | Design | In Design |
-| PROV-12 | P1: Edit | Design | In Design |
-| PROV-13 | P1: Edit | Design | In Design |
-| PROV-14 | P1: Edit | Design | In Design |
-| PROV-15 | P1: Edit | Design | In Design |
-| PROV-16 | P1: Remove | Design | In Design |
-| PROV-17 | P1: Remove | Design | In Design |
-| PROV-18 | P1: Remove | Design | In Design |
-| PROV-19 | P1: Admin UI | Design | In Design |
-| PROV-20 | P1: Admin UI | Design | In Design |
-| PROV-21 | P1: Communication methods | Design | In Design |
-| PROV-22 | P1: Communication methods | Design | In Design |
-| PROV-23 | P1: Communication methods | Design | In Design |
-| PROV-24 | P1: Communication methods | Design | In Design |
-| PROV-25 | P1: Communication methods | Design | In Design |
+| Requirement ID | Story | Task(s) | Status |
+| -------------- | ----- | ------- | ------ |
+| PROV-01 | P1: Register | T6 | Verified |
+| PROV-02 | P1: Register | T1, T6 | Verified |
+| PROV-03 | P1: Register | T3, T6 | Verified |
+| PROV-04 | P1: Register | T3, T6 | Verified |
+| PROV-05 | P1: Register | T3, T6 | Verified |
+| PROV-06 | P1: Register | T6 | Verified |
+| PROV-07 | P1: Browse & search | T4, T7 | Verified |
+| PROV-08 | P1: Browse & search | T7 | Verified |
+| PROV-09 | P1: Browse & search | T7, T15 | Verified |
+| PROV-10 | P1: Edit | T8 | Verified |
+| PROV-11 | P1: Edit | T8 | Verified |
+| PROV-12 | P1: Edit | T3, T8 | Verified |
+| PROV-13 | P1: Edit | T1, T8 | Verified |
+| PROV-14 | P1: Edit | T8 | Verified |
+| PROV-15 | P1: Edit | T8 | Verified |
+| PROV-16 | P1: Remove | T9 | Verified |
+| PROV-17 | P1: Remove | T9 | Verified |
+| PROV-18 | P1: Remove | T1, T9 | Verified |
+| PROV-19 | P1: Admin UI | T13, T14, T15, T16 | Verified |
+| PROV-20 | P1: Admin UI | T11, T13, T14, T15 | Verified |
+| PROV-21 | P1: Communication methods | T2 | Verified |
+| PROV-22 | P1: Communication methods | T2 | Verified |
+| PROV-23 | P1: Communication methods | T5, T10 | Verified |
+| PROV-24 | P1: Communication methods | T3, T6 | Verified |
+| PROV-25 | P1: Communication methods | T12, T13 | Verified |
 
 **ID format:** `PROV-[NUMBER]`
 
 **Status values:** Pending → In Design → In Tasks → Implementing → Verified
 
-**Coverage:** 25 total, 0 mapped to tasks yet, 0 unmapped ⚠️ (mapping happens in Tasks)
+**Coverage:** 25 total, 25 mapped to tasks, 0 unmapped ✅
 
 ---
 

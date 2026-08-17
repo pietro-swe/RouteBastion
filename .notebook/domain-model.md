@@ -7,10 +7,11 @@ Source of truth (admin-api): a DBDiagram.io ERD (authoritative), realized in Dri
 Core entities:
 - **customers** — tenants. `business_identifier` unique. Soft-delete.
 - **api_keys** — per-customer. `key_hash` unique, `revoked_at`/`last_used_at`. Auth credential for broker API.
-- **providers** — external VRP solution providers. Related:
-  - provider_access_methods — `communication_method` (http|protocol_buffers) + url
+- **providers** — external VRP solution providers. `name` unique among active rows (partial index, soft-delete-aware). Related:
+  - provider_access_methods — `communication_method_id` (integer FK → `communication_methods.id`) + url
   - provider_constraints — `max_waypoints_per_request`
   - provider_features — `supports_async_operations`
+- **communication_methods** — admin-api-only lookup table (2026-08-17). Replaced the `communication_method` PG enum (`http`|`protocol_buffers`) to let the admin UI populate its method select from data instead of a hardcoded enum. **Non-incremental** `id` (seeded explicitly: `1=HTTP`, `2=Protocol Buffers`, never `serial`/`identity`) so ids stay stable across re-seeds and environments. **The broker still holds its own `communication_method` PG enum in its own database** (`apps/broker/sql/schema.sql`) — the two representations have diverged and there is currently no id↔enum mapping. This is a **hard prerequisite of the deferred "admin-api → Redis → broker reads providers" cache feature**: that feature must either migrate the broker to the same lookup table or define an explicit mapping before it can consume `communicationMethodId` values from admin-api.
 - **constraints** — per-customer rules. `kind` (budget|availability|performance|security|feature), `value` jsonb. Unique (customer_id, kind).
 - **vehicles** — per-customer. `plate`, `capacity`, `cargo_kind` (bulk|containerized|refrigerated|dry|alive|dangerous|fragile|indivisible_and_exceptional|vehicle). Unique (customer_id, plate).
 - **optimizations** — a routing request. `kind` (sync|batch). **Broker-only — not mirrored in admin-api.** Children:

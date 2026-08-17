@@ -41,6 +41,8 @@ Essa utilização fora do padrão da indústria se dá pela peculiaridade da ope
 - Link para documentação no dbdiagram: https://dbdocs.io/pietro.developer/RouteBastionDB
 - Senha: Consultar com membro do projeto
 
+> **⚠️ ERD desatualizado (2026-08-17):** a feature `cloud-providers-crud` substituiu o enum PG `communication_method` por uma tabela de lookup `communication_methods` (ids não incrementais, seedados explicitamente) e adicionou o índice único parcial `providers_name_unique`. Nem a imagem acima nem o dbdiagram.io foram atualizados ainda — ação manual pendente fora deste repositório. Ver `.notebook/domain-model.md` para o estado real do schema.
+
 ### Quanto a alterações na estrutura dos dados
 
 Alterações na estrutura dos dados devem ser feitas através de _migrations_ na `admin-api`.
