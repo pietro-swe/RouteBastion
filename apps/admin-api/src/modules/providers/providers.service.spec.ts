@@ -1,4 +1,5 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
+import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { ValidationException } from "@Shared/exceptions/validation.exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderAggregate } from "./@types";
@@ -219,5 +220,89 @@ describe("ProvidersService.list", () => {
 		await service.list({ cursor: "!!!not-base64-json!!!" });
 
 		expect(vi.mocked(repo.list).mock.calls[0][0].cursor).toBeUndefined();
+	});
+});
+
+const updateId = "018f8c2a-0000-7000-8000-000000000000";
+
+describe("ProvidersService.update — existence & communicationMethodId", () => {
+	let repo: ProvidersRepository;
+	let service: ProvidersService;
+
+	beforeEach(() => {
+		repo = makeRepo();
+		service = makeService(repo);
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+	});
+
+	it("returns NotFoundException when the provider does not exist", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(null);
+
+		const [error, output] = await service.update(updateId, validInput);
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(NotFoundException);
+		expect(repo.updateAggregate).not.toHaveBeenCalled();
+	});
+
+	it("rejects an unknown communicationMethodId with ValidationException", async () => {
+		const [error, output] = await service.update(updateId, {
+			...validInput,
+			accessMethods: [
+				{ communicationMethodId: 999, url: "https://a.example.com" },
+			],
+		});
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(repo.updateAggregate).not.toHaveBeenCalled();
+	});
+});
+
+describe("ProvidersService.update — name conflict", () => {
+	let repo: ProvidersRepository;
+	let service: ProvidersService;
+
+	beforeEach(() => {
+		repo = makeRepo();
+		service = makeService(repo);
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+	});
+
+	it("returns AlreadyExistsException when the new name belongs to a different active provider", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(
+			makeProvider({ name: "Old Name" }),
+		);
+		vi.mocked(repo.getByName).mockResolvedValue(
+			makeProvider({ id: "another-id", name: "Acme Routing" }),
+		);
+
+		const [error] = await service.update(updateId, validInput);
+
+		expect(error).toBeInstanceOf(AlreadyExistsException);
+		expect(repo.updateAggregate).not.toHaveBeenCalled();
+	});
+
+	it("skips the duplicate-name check when the name is unchanged (self-rename is legal)", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(
+			makeProvider({ id: updateId, name: validInput.name }),
+		);
+		vi.mocked(repo.updateAggregate).mockResolvedValue(makeProvider());
+
+		const [error] = await service.update(updateId, validInput);
+
+		expect(error).toBeNull();
+		expect(repo.getByName).not.toHaveBeenCalled();
+	});
+
+	it("surfaces a repo race AlreadyExistsException as the error arm, not a crash", async () => {
+		vi.mocked(repo.updateAggregate).mockRejectedValue(
+			new AlreadyExistsException("Provider with this name already exists"),
+		);
+
+		const [error, output] = await service.update(updateId, validInput);
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(AlreadyExistsException);
 	});
 });

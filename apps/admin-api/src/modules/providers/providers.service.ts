@@ -1,8 +1,10 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
+import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { ValidationException } from "@Shared/exceptions/validation.exception";
 import { Result } from "@Types/result";
 import { Injectable } from "@nestjs/common";
 import type {
+	AccessMethodInput,
 	ListCommunicationMethodsOutput,
 	ListProvidersOutput,
 	ListProvidersQuery,
@@ -11,6 +13,7 @@ import type {
 import type { ProviderAggregate } from "./@types";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { CreateProviderInput } from "./inputs/create";
+import { UpdateProviderInput } from "./inputs/update";
 import { ProvidersRepository } from "./providers.repository";
 
 @Injectable()
@@ -43,20 +46,12 @@ export class ProvidersService {
 	): Promise<
 		Result<AlreadyExistsException | ValidationException, ProviderOutputDto>
 	> {
-		const methods = await this.repository.listCommunicationMethods();
-		const knownIds = new Set(methods.map((method) => method.id));
-
-		const unknownId = input.accessMethods.find(
-			(accessMethod) => !knownIds.has(accessMethod.communicationMethodId),
+		const unknownId = await this.findUnknownCommunicationMethodId(
+			input.accessMethods,
 		);
 
 		if (unknownId) {
-			return [
-				new ValidationException(
-					`Unknown communicationMethodId: ${unknownId.communicationMethodId}`,
-				),
-				null,
-			];
+			return [unknownId, null];
 		}
 
 		const existing = await this.repository.getByName(input.name);
@@ -84,6 +79,79 @@ export class ProvidersService {
 
 			throw error;
 		}
+	}
+
+	async update(
+		id: string,
+		input: UpdateProviderInput,
+	): Promise<
+		Result<
+			AlreadyExistsException | NotFoundException | ValidationException,
+			ProviderOutputDto
+		>
+	> {
+		const existing = await this.repository.getByID(id);
+
+		if (!existing) {
+			return [new NotFoundException("Provider not found"), null];
+		}
+
+		const unknownId = await this.findUnknownCommunicationMethodId(
+			input.accessMethods,
+		);
+
+		if (unknownId) {
+			return [unknownId, null];
+		}
+
+		const nameChanged = input.name !== existing.name;
+
+		if (nameChanged) {
+			const owner = await this.repository.getByName(input.name);
+
+			if (owner && owner.id !== id) {
+				return [
+					new AlreadyExistsException("Provider with this name already exists"),
+					null,
+				];
+			}
+		}
+
+		try {
+			const updated = await this.repository.updateAggregate(id, {
+				name: input.name,
+				accessMethods: input.accessMethods,
+				supportsAsyncOperations: input.supportsAsyncOperations,
+				maxWaypointsPerRequest: input.maxWaypointsPerRequest,
+			});
+
+			return [null, toOutput(updated)];
+		} catch (error) {
+			if (error instanceof AlreadyExistsException) {
+				return [error, null];
+			}
+
+			throw error;
+		}
+	}
+
+	private async findUnknownCommunicationMethodId(
+		accessMethods: AccessMethodInput[],
+	): Promise<ValidationException | null> {
+		const methods = await this.repository.listCommunicationMethods();
+		const knownIds = new Set(methods.map((method) => method.id));
+
+		const unknownId = accessMethods.find(
+			(accessMethod) => !knownIds.has(accessMethod.communicationMethodId),
+		);
+
+		if (!unknownId) {
+			return null;
+		}
+
+		return new ValidationException(
+			`Unknown communicationMethodId: ${unknownId.communicationMethodId}`,
+		);
 	}
 }
 

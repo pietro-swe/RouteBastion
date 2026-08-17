@@ -31,6 +31,39 @@ function createProvider(overrides: Record<string, unknown> = {}) {
 	});
 }
 
+function updateProvider(id: string, overrides: Record<string, unknown> = {}) {
+	return agent.put(`/providers/${id}`).send({
+		name: nextProviderName(),
+		accessMethods: [
+			{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
+		],
+		supportsAsyncOperations: false,
+		maxWaypointsPerRequest: 25,
+		...overrides,
+	});
+}
+
+async function snapshotProvider(id: string) {
+	const [provider, accessMethods, features, constraints] = await Promise.all([
+		pool.query("SELECT * FROM providers WHERE id = $1", [id]),
+		pool.query(
+			"SELECT * FROM provider_access_methods WHERE provider_id = $1 ORDER BY id",
+			[id],
+		),
+		pool.query("SELECT * FROM provider_features WHERE provider_id = $1", [id]),
+		pool.query("SELECT * FROM provider_constraints WHERE provider_id = $1", [
+			id,
+		]),
+	]);
+
+	return {
+		provider: provider.rows[0],
+		accessMethods: accessMethods.rows,
+		features: features.rows[0],
+		constraints: constraints.rows[0],
+	};
+}
+
 async function tableCounts() {
 	const [providersCount, accessMethodsCount, featuresCount, constraintsCount] =
 		await Promise.all([
@@ -368,5 +401,142 @@ describe("GET /providers — aggregate rendering", () => {
 
 		expect(twoMethodsItem.accessMethods).toHaveLength(2);
 		expect(zeroMethodsItem.accessMethods).toEqual([]);
+	});
+});
+
+describe("PUT /providers/:id — happy path", () => {
+	it("applies a valid update and returns 200 with a non-null modifiedAt (PROV-10)", async () => {
+		const created = await createProvider({ name: "Before Rename" });
+
+		const res = await updateProvider(created.body.id, {
+			name: "After Rename",
+			maxWaypointsPerRequest: 50,
+		});
+
+		expect(res.status).toBe(200);
+		expect(res.body.name).toBe("After Rename");
+		expect(res.body.maxWaypointsPerRequest).toBe(50);
+		expect(res.body.modifiedAt).not.toBeNull();
+	});
+
+	it("soft-deletes a removed access method while the provider keeps at least one active method (PROV-11)", async () => {
+		const created = await createProvider({
+			accessMethods: [
+				{ communicationMethodId: 1, url: "https://a.example.com" },
+				{ communicationMethodId: 2, url: "host:50051" },
+			],
+		});
+		const [kept, removed] = created.body.accessMethods;
+
+		const res = await updateProvider(created.body.id, {
+			accessMethods: [
+				{
+					id: kept.id,
+					communicationMethodId: kept.communicationMethodId,
+					url: kept.url,
+				},
+			],
+		});
+
+		expect(res.status).toBe(200);
+		expect(res.body.accessMethods).toEqual([
+			{ id: kept.id, communicationMethodId: 1, url: "https://a.example.com" },
+		]);
+
+		const removedRow = await pool.query(
+			"SELECT deleted_at FROM provider_access_methods WHERE id = $1",
+			[removed.id],
+		);
+		expect(removedRow.rows[0].deleted_at).not.toBeNull();
+	});
+});
+
+describe("PUT /providers/:id — schema validation (422)", () => {
+	it("rejects zero access methods and changes nothing (PROV-12)", async () => {
+		const created = await createProvider();
+		const before = await snapshotProvider(created.body.id);
+
+		const res = await updateProvider(created.body.id, { accessMethods: [] });
+
+		expect(res.status).toBe(422);
+		expect(await snapshotProvider(created.body.id)).toEqual(before);
+	});
+});
+
+describe("PUT /providers/:id — service-level errors", () => {
+	it("rejects a rename onto another active provider's name (409) and changes nothing (PROV-13)", async () => {
+		const providerA = await createProvider({ name: "Taken Name" });
+		const providerB = await createProvider({ name: "Original Name" });
+		const before = await snapshotProvider(providerB.body.id);
+
+		const res = await updateProvider(providerB.body.id, {
+			name: providerA.body.name,
+		});
+
+		expect(res.status).toBe(409);
+		expect(await snapshotProvider(providerB.body.id)).toEqual(before);
+	});
+
+	it("returns 404 for an unknown id (PROV-14)", async () => {
+		const res = await updateProvider("018f8c2a-0000-7000-8000-0000000000ff");
+		expect(res.status).toBe(404);
+	});
+
+	it("returns 404 for a soft-deleted id (PROV-14)", async () => {
+		const created = await createProvider();
+		await softDeleteProvider(created.body.id);
+
+		const res = await updateProvider(created.body.id);
+		expect(res.status).toBe(404);
+	});
+});
+
+describe("PUT /providers/:id — atomicity", () => {
+	it("rolls back all four tables to a byte-identical pre-update state on a mid-update failure (PROV-15)", async () => {
+		const created = await createProvider({ name: "Atomicity Target" });
+		const before = await snapshotProvider(created.body.id);
+
+		// A write-only fault: this CHECK constraint doesn't affect the
+		// pre-transaction getByID read (a SELECT), only the constraints
+		// UPDATE inside updateAggregate's transaction — the failure must
+		// land after providers/features already updated, proving rollback.
+		await pool.query(
+			"ALTER TABLE provider_constraints ADD CONSTRAINT fail_on_purpose CHECK (max_waypoints_per_request != 999999)",
+		);
+
+		try {
+			const res = await updateProvider(created.body.id, {
+				name: "Should Not Apply",
+				maxWaypointsPerRequest: 999999,
+			});
+			expect(res.status).toBeGreaterThanOrEqual(500);
+		} finally {
+			await pool.query(
+				"ALTER TABLE provider_constraints DROP CONSTRAINT fail_on_purpose",
+			);
+		}
+
+		expect(await snapshotProvider(created.body.id)).toEqual(before);
+	});
+});
+
+describe("PUT /providers/:id — access-method diff", () => {
+	it("a foreign access-method id does not mutate the other provider (R-08)", async () => {
+		const providerA = await createProvider();
+		const providerB = await createProvider();
+		const foreignAccessMethodId = providerA.body.accessMethods[0].id;
+		const before = await snapshotProvider(providerA.body.id);
+
+		await updateProvider(providerB.body.id, {
+			accessMethods: [
+				{
+					id: foreignAccessMethodId,
+					communicationMethodId: 2,
+					url: "host:50051",
+				},
+			],
+		});
+
+		expect(await snapshotProvider(providerA.body.id)).toEqual(before);
 	});
 });

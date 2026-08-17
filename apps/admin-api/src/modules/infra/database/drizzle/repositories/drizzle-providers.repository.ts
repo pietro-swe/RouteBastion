@@ -28,6 +28,10 @@ import { providerConstraints } from "../tables/provider-constraints";
 import { providerFeatures } from "../tables/provider-features";
 import { providers } from "../tables/providers";
 
+type DrizzleTx = Parameters<
+	Parameters<DrizzleService["db"]["transaction"]>[0]
+>[0];
+
 const UNIQUE_VIOLATION = "23505";
 
 function isUniqueViolation(error: unknown): boolean {
@@ -39,14 +43,47 @@ function isUniqueViolation(error: unknown): boolean {
 	);
 }
 
+function groupAccessMethodsByProviderId(
+	rows: {
+		providerId: string;
+		id: string;
+		communicationMethodId: number;
+		url: string;
+	}[],
+): Map<string, ProviderAggregate["accessMethods"]> {
+	const grouped = new Map<string, ProviderAggregate["accessMethods"]>();
+
+	for (const row of rows) {
+		const list = grouped.get(row.providerId) ?? [];
+		list.push({
+			id: row.id,
+			communicationMethodId: row.communicationMethodId,
+			url: row.url,
+		});
+		grouped.set(row.providerId, list);
+	}
+
+	return grouped;
+}
+
 @Injectable()
 export class DrizzleProvidersRepository extends ProvidersRepository {
 	constructor(private readonly drizzle: DrizzleService) {
 		super();
 	}
 
-	getByID(_id: string): Promise<ProviderAggregate | null> {
-		throw new Error("not implemented");
+	async getByID(id: string): Promise<ProviderAggregate | null> {
+		const [provider] = await this.drizzle.db
+			.select()
+			.from(providers)
+			.where(and(eq(providers.id, id), isNull(providers.deletedAt)))
+			.limit(1);
+
+		if (!provider) {
+			return null;
+		}
+
+		return this.assembleAggregate(provider);
 	}
 
 	async getByName(name: string): Promise<ProviderAggregate | null> {
@@ -136,20 +173,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 				.where(inArray(providerConstraints.providerId, pageIds)),
 		]);
 
-		const accessMethodsByProviderId = new Map<
-			string,
-			ProviderAggregate["accessMethods"]
-		>();
-		for (const accessMethod of accessMethodRows) {
-			const list = accessMethodsByProviderId.get(accessMethod.providerId) ?? [];
-			list.push({
-				id: accessMethod.id,
-				communicationMethodId: accessMethod.communicationMethodId,
-				url: accessMethod.url,
-			});
-			accessMethodsByProviderId.set(accessMethod.providerId, list);
-		}
-
+		const accessMethodsByProviderId =
+			groupAccessMethodsByProviderId(accessMethodRows);
 		const featuresByProviderId = new Map(
 			featureRows.map((feature) => [feature.providerId, feature]),
 		);
@@ -226,11 +251,146 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 		}
 	}
 
-	updateAggregate(
-		_id: string,
-		_data: UpdateProviderData,
+	async updateAggregate(
+		id: string,
+		data: UpdateProviderData,
 	): Promise<ProviderAggregate> {
-		throw new Error("not implemented");
+		try {
+			return await this.drizzle.db.transaction(async (tx) => {
+				const [provider] = await tx
+					.update(providers)
+					.set({ name: data.name, modifiedAt: new Date() })
+					.where(eq(providers.id, id))
+					.returning();
+
+				await tx
+					.update(providerFeatures)
+					.set({ supportsAsyncOperations: data.supportsAsyncOperations })
+					.where(eq(providerFeatures.providerId, id));
+
+				await tx
+					.update(providerConstraints)
+					.set({ maxWaypointsPerRequest: data.maxWaypointsPerRequest })
+					.where(eq(providerConstraints.providerId, id));
+
+				await this.diffAccessMethods(tx, id, data.accessMethods);
+
+				const finalAccessMethods = await tx
+					.select()
+					.from(providerAccessMethods)
+					.where(
+						and(
+							eq(providerAccessMethods.providerId, id),
+							isNull(providerAccessMethods.deletedAt),
+						),
+					);
+
+				return {
+					id: provider.id,
+					name: provider.name,
+					accessMethods: finalAccessMethods.map((accessMethod) => ({
+						id: accessMethod.id,
+						communicationMethodId: accessMethod.communicationMethodId,
+						url: accessMethod.url,
+					})),
+					supportsAsyncOperations: data.supportsAsyncOperations,
+					maxWaypointsPerRequest: data.maxWaypointsPerRequest,
+					createdAt: provider.createdAt,
+					modifiedAt: provider.modifiedAt,
+					deletedAt: provider.deletedAt,
+				};
+			});
+		} catch (error) {
+			if (isUniqueViolation(error)) {
+				throw new AlreadyExistsException(
+					"Provider with this name already exists",
+				);
+			}
+
+			throw error;
+		}
+	}
+
+	private async diffAccessMethods(
+		tx: DrizzleTx,
+		providerId: string,
+		payload: UpdateProviderData["accessMethods"],
+	): Promise<void> {
+		const existingActive = await tx
+			.select({ id: providerAccessMethods.id })
+			.from(providerAccessMethods)
+			.where(
+				and(
+					eq(providerAccessMethods.providerId, providerId),
+					isNull(providerAccessMethods.deletedAt),
+				),
+			);
+
+		const payloadIds = new Set(
+			payload.filter((accessMethod) => accessMethod.id).map((a) => a.id),
+		);
+		const absent = existingActive.filter((row) => !payloadIds.has(row.id));
+
+		await this.softDeleteAbsentAccessMethods(tx, providerId, absent);
+		await this.applyAccessMethodUpsert(tx, providerId, payload);
+	}
+
+	private async softDeleteAbsentAccessMethods(
+		tx: DrizzleTx,
+		providerId: string,
+		absent: { id: string }[],
+	): Promise<void> {
+		for (const existing of absent) {
+			// biome-ignore lint/performance/noAwaitInLoops: statements share one transaction connection (tx) — must run sequentially
+			await tx
+				.update(providerAccessMethods)
+				.set({ deletedAt: new Date() })
+				.where(
+					and(
+						eq(providerAccessMethods.id, existing.id),
+						eq(providerAccessMethods.providerId, providerId),
+					),
+				);
+		}
+	}
+
+	private async applyAccessMethodUpsert(
+		tx: DrizzleTx,
+		providerId: string,
+		payload: UpdateProviderData["accessMethods"],
+	): Promise<void> {
+		for (const accessMethod of payload) {
+			if (!accessMethod.id) {
+				continue;
+			}
+
+			// biome-ignore lint/performance/noAwaitInLoops: statements share one transaction connection (tx) — must run sequentially
+			await tx
+				.update(providerAccessMethods)
+				.set({
+					communicationMethodId: accessMethod.communicationMethodId,
+					url: accessMethod.url,
+					modifiedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(providerAccessMethods.id, accessMethod.id),
+						eq(providerAccessMethods.providerId, providerId),
+					),
+				);
+		}
+
+		const toInsert = payload.filter((accessMethod) => !accessMethod.id);
+
+		if (toInsert.length > 0) {
+			await tx.insert(providerAccessMethods).values(
+				toInsert.map((accessMethod) => ({
+					providerId,
+					communicationMethodId: accessMethod.communicationMethodId,
+					url: accessMethod.url,
+				})),
+			);
+		}
 	}
 
 	softDelete(_id: string): Promise<void> {

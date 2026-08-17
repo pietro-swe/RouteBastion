@@ -1,4 +1,5 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
+import { NotFoundException as DomainNotFoundException } from "@Shared/exceptions/not-found.exception";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	BadRequestException,
@@ -7,17 +8,23 @@ import {
 	Controller,
 	Get,
 	HttpStatus,
+	NotFoundException,
+	Param,
+	ParseUUIDPipe,
 	Post,
+	Put,
 	Query,
 } from "@nestjs/common";
 import {
 	ApiBadRequestResponse,
 	ApiConflictResponse,
+	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
 import { ZodResponse } from "nestjs-zod";
 import { CreateProviderInput } from "./inputs/create";
 import { ListProvidersQuery } from "./inputs/list-query";
+import { UpdateProviderInput } from "./inputs/update";
 import { ListCommunicationMethodsOutput } from "./outputs/communication-methods";
 import { ListProvidersOutput } from "./outputs/list";
 import { ProviderOutput } from "./outputs/provider";
@@ -46,11 +53,7 @@ export class ProvidersController {
 		const [error, output] = await this.service.create(input);
 
 		if (error) {
-			if (error instanceof AlreadyExistsException) {
-				throw new ConflictException({ error: error.message });
-			}
-
-			throw new BadRequestException({ error: error.message });
+			throw this.toHttpException(error);
 		}
 
 		return output;
@@ -74,5 +77,50 @@ export class ProvidersController {
 	})
 	async list(@Query() query: ListProvidersQuery): Promise<ListProvidersOutput> {
 		return this.service.list(query);
+	}
+
+	@Put(":id")
+	@ZodResponse({
+		status: HttpStatus.OK,
+		type: ProviderOutput,
+		description: "Successfully updated the provider",
+	})
+	@ApiNotFoundResponse({
+		type: ErrorOutput.Output,
+		description: "No provider found with the provided ID",
+	})
+	@ApiConflictResponse({
+		type: ErrorOutput.Output,
+		description: "A provider with the provided name already exists",
+	})
+	@ApiBadRequestResponse({
+		type: ErrorOutput.Output,
+		description: "A communicationMethodId does not exist",
+	})
+	async update(
+		@Param("id", ParseUUIDPipe) id: string,
+		@Body() input: UpdateProviderInput,
+	): Promise<ProviderOutput> {
+		const [error, output] = await this.service.update(id, input);
+
+		if (error) {
+			throw this.toHttpException(error);
+		}
+
+		return output;
+	}
+
+	private toHttpException(
+		error: AlreadyExistsException | DomainNotFoundException | Error,
+	): ConflictException | NotFoundException | BadRequestException {
+		if (error instanceof AlreadyExistsException) {
+			return new ConflictException({ error: error.message });
+		}
+
+		if (error instanceof DomainNotFoundException) {
+			return new NotFoundException({ error: error.message });
+		}
+
+		return new BadRequestException({ error: error.message });
 	}
 }
