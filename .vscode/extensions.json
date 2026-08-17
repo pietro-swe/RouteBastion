@@ -6,17 +6,20 @@
     "ms-vscode-remote.remote-containers",
     "docker.docker",
     "editorconfig.editorconfig",
-    "golang.go",
     "oxc.oxc-vscode",
     "mechatroner.rainbow-csv",
     "bradlc.vscode-tailwindcss",
     "gruntfuggly.todo-tree",
     "mattpocock.ts-error-translator",
     "vitest.explorer",
-    "vue.volar",
     "redhat.vscode-yaml",
     "tomoki1207.pdf",
     "bierner.markdown-mermaid",
-    "bufbuild.vscode-buf"
+    "bufbuild.vscode-buf",
+    "antfu.goto-alias",
+    "tamasfe.even-better-toml",
+    "github.vscode-github-actions",
+    "eamodio.gitlens",
+    "biomejs.biome"
   ]
 }
