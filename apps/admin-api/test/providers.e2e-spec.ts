@@ -235,3 +235,138 @@ describe("POST /providers — atomicity", () => {
 		});
 	});
 });
+
+async function softDeleteProvider(id: string): Promise<void> {
+	await pool.query("UPDATE providers SET deleted_at = now() WHERE id = $1", [
+		id,
+	]);
+}
+
+async function softDeleteAccessMethod(id: string): Promise<void> {
+	await pool.query(
+		"UPDATE provider_access_methods SET deleted_at = now() WHERE id = $1",
+		[id],
+	);
+}
+
+describe("GET /providers — listing", () => {
+	it("returns only non-deleted providers, each with its full aggregate (PROV-07)", async () => {
+		const kept = await createProvider({ name: "Kept Provider" });
+		const deleted = await createProvider({ name: "Deleted Provider" });
+		await softDeleteProvider(deleted.body.id);
+
+		const res = await agent.get("/providers");
+
+		expect(res.status).toBe(200);
+		expect(res.body.items).toHaveLength(1);
+		expect(res.body.items[0]).toMatchObject({
+			id: kept.body.id,
+			name: "Kept Provider",
+			supportsAsyncOperations: false,
+			maxWaypointsPerRequest: 25,
+		});
+		expect(res.body.items[0].accessMethods).toEqual([
+			{
+				id: expect.any(String),
+				communicationMethodId: 1,
+				url: "https://routes.googleapis.com/x",
+			},
+		]);
+	});
+
+	it("returns empty items and a null nextCursor when the table is empty (PROV-09)", async () => {
+		const res = await agent.get("/providers");
+
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ items: [], nextCursor: null });
+	});
+});
+
+describe("GET /providers — search", () => {
+	it("filters by name and excludes soft-deleted matches (PROV-08)", async () => {
+		const match = await createProvider({ name: "Search Target Alpha" });
+		await createProvider({ name: "Other Name" });
+		const deletedMatch = await createProvider({ name: "Search Target Beta" });
+		await softDeleteProvider(deletedMatch.body.id);
+
+		const res = await agent
+			.get("/providers")
+			.query({ search: "Search Target" });
+
+		expect(res.status).toBe(200);
+		expect(res.body.items).toHaveLength(1);
+		expect(res.body.items[0].id).toBe(match.body.id);
+	});
+
+	it("returns empty items when the search matches nothing (PROV-09)", async () => {
+		await createProvider({ name: "Acme Routing" });
+
+		const res = await agent
+			.get("/providers")
+			.query({ search: "no-such-provider" });
+
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ items: [], nextCursor: null });
+	});
+});
+
+describe("GET /providers — pagination", () => {
+	it("pages across 3 pages with stable, non-overlapping, complete ordering", async () => {
+		for (let i = 0; i < 25; i++) {
+			// biome-ignore lint/performance/noAwaitInLoops: parallel creates overwhelm the test server's connection handling (ECONNRESET) — sequential is required for stability
+			await createProvider();
+		}
+
+		const seenIds = new Set<string>();
+		let cursor: string | undefined;
+		let pages = 0;
+
+		for (let i = 0; i < 10; i++) {
+			// biome-ignore lint/performance/noAwaitInLoops: each page's request depends on the previous page's cursor — genuinely sequential
+			const res = await agent.get("/providers").query(cursor ? { cursor } : {});
+			expect(res.status).toBe(200);
+
+			for (const item of res.body.items) {
+				expect(seenIds.has(item.id)).toBe(false);
+				seenIds.add(item.id);
+			}
+
+			pages++;
+			cursor = res.body.nextCursor;
+
+			if (!cursor) {
+				break;
+			}
+		}
+
+		expect(pages).toBeGreaterThanOrEqual(3);
+		expect(seenIds.size).toBe(25);
+		expect(cursor).toBeNull();
+	});
+});
+
+describe("GET /providers — aggregate rendering", () => {
+	it("renders a provider with 2 access methods and one with 0 active methods correctly", async () => {
+		const twoMethods = await createProvider({
+			accessMethods: [
+				{ communicationMethodId: 1, url: "https://a.example.com" },
+				{ communicationMethodId: 2, url: "host:50051" },
+			],
+		});
+		const zeroMethods = await createProvider();
+		await softDeleteAccessMethod(zeroMethods.body.accessMethods[0].id);
+
+		const res = await agent.get("/providers");
+
+		expect(res.status).toBe(200);
+		const twoMethodsItem = res.body.items.find(
+			(item: { id: string }) => item.id === twoMethods.body.id,
+		);
+		const zeroMethodsItem = res.body.items.find(
+			(item: { id: string }) => item.id === zeroMethods.body.id,
+		);
+
+		expect(twoMethodsItem.accessMethods).toHaveLength(2);
+		expect(zeroMethodsItem.accessMethods).toEqual([]);
+	});
+});

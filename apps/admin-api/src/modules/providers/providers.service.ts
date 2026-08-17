@@ -4,9 +4,12 @@ import { Result } from "@Types/result";
 import { Injectable } from "@nestjs/common";
 import type {
 	ListCommunicationMethodsOutput,
+	ListProvidersOutput,
+	ListProvidersQuery,
 	Provider as ProviderOutputDto,
 } from "@route-bastion/contracts";
 import type { ProviderAggregate } from "./@types";
+import { decodeCursor, encodeCursor } from "./cursor";
 import { CreateProviderInput } from "./inputs/create";
 import { ProvidersRepository } from "./providers.repository";
 
@@ -18,6 +21,21 @@ export class ProvidersService {
 		const items = await this.repository.listCommunicationMethods();
 
 		return { items };
+	}
+
+	async list(query: ListProvidersQuery): Promise<ListProvidersOutput> {
+		const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+
+		const result = await this.repository.list({
+			limit: 10,
+			search: query.search,
+			cursor: cursor ?? undefined,
+		});
+
+		return {
+			items: result.items.map(toOutput),
+			nextCursor: result.nextCursor ? encodeCursor(result.nextCursor) : null,
+		};
 	}
 
 	async create(

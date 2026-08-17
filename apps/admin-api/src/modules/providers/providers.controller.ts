@@ -8,6 +8,7 @@ import {
 	Get,
 	HttpStatus,
 	Post,
+	Query,
 } from "@nestjs/common";
 import {
 	ApiBadRequestResponse,
@@ -16,7 +17,9 @@ import {
 } from "@nestjs/swagger";
 import { ZodResponse } from "nestjs-zod";
 import { CreateProviderInput } from "./inputs/create";
+import { ListProvidersQuery } from "./inputs/list-query";
 import { ListCommunicationMethodsOutput } from "./outputs/communication-methods";
+import { ListProvidersOutput } from "./outputs/list";
 import { ProviderOutput } from "./outputs/provider";
 import { ProvidersService } from "./providers.service";
 
@@ -61,5 +64,15 @@ export class ProvidersController {
 	})
 	async listCommunicationMethods(): Promise<ListCommunicationMethodsOutput> {
 		return this.service.listCommunicationMethods();
+	}
+
+	@Get()
+	@ZodResponse({
+		status: HttpStatus.OK,
+		type: ListProvidersOutput,
+		description: "Paginated list of providers",
+	})
+	async list(@Query() query: ListProvidersQuery): Promise<ListProvidersOutput> {
+		return this.service.list(query);
 	}
 }

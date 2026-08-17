@@ -2,6 +2,7 @@ import { AlreadyExistsException } from "@Shared/exceptions/already-exists.except
 import { ValidationException } from "@Shared/exceptions/validation.exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderAggregate } from "./@types";
+import { encodeCursor } from "./cursor";
 import { ProvidersRepository } from "./providers.repository";
 import { ProvidersService } from "./providers.service";
 
@@ -162,5 +163,61 @@ describe("ProvidersService.create — happy path", () => {
 			createdAt: "2026-06-15T12:00:00.000Z",
 			modifiedAt: null,
 		});
+	});
+});
+
+describe("ProvidersService.list", () => {
+	let repo: ProvidersRepository;
+	let service: ProvidersService;
+
+	beforeEach(() => {
+		repo = makeRepo();
+		service = makeService(repo);
+	});
+
+	it("asks the repository for 10 items and forwards the search term", async () => {
+		vi.mocked(repo.list).mockResolvedValue({ items: [], nextCursor: null });
+
+		const output = await service.list({ search: "acme" });
+
+		expect(repo.list).toHaveBeenCalledWith({
+			limit: 10,
+			search: "acme",
+			cursor: undefined,
+		});
+		expect(output).toEqual({ items: [], nextCursor: null });
+	});
+
+	it("decodes the incoming cursor and encodes the next cursor", async () => {
+		const next = {
+			createdAt: new Date("2026-06-10T00:00:00.000Z"),
+			id: "018f8c2a-0000-7000-8000-000000000111",
+		};
+		vi.mocked(repo.list).mockResolvedValue({
+			items: [makeProvider()],
+			nextCursor: next,
+		});
+
+		const incoming = encodeCursor({
+			createdAt: new Date("2026-06-15T12:00:00.000Z"),
+			id: "018f8c2a-0000-7000-8000-000000000000",
+		});
+
+		const output = await service.list({ cursor: incoming });
+
+		expect(vi.mocked(repo.list).mock.calls[0][0].cursor).toEqual({
+			createdAt: new Date("2026-06-15T12:00:00.000Z"),
+			id: "018f8c2a-0000-7000-8000-000000000000",
+		});
+		expect(output.items).toHaveLength(1);
+		expect(output.nextCursor).toBe(encodeCursor(next));
+	});
+
+	it("treats a corrupt cursor as the first page instead of erroring", async () => {
+		vi.mocked(repo.list).mockResolvedValue({ items: [], nextCursor: null });
+
+		await service.list({ cursor: "!!!not-base64-json!!!" });
+
+		expect(vi.mocked(repo.list).mock.calls[0][0].cursor).toBeUndefined();
 	});
 });
