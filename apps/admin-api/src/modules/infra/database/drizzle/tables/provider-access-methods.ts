@@ -1,6 +1,13 @@
 import { sql } from "drizzle-orm";
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { communicationMethodEnum } from "../enums/enums";
+import {
+	index,
+	integer,
+	pgTable,
+	text,
+	timestamp,
+	uuid,
+} from "drizzle-orm/pg-core";
+import { communicationMethods } from "./communication-methods";
 import { providers } from "./providers";
 
 export const providerAccessMethods = pgTable(
@@ -12,9 +19,9 @@ export const providerAccessMethods = pgTable(
 			.notNull()
 			.references(() => providers.id),
 
-		communicationMethod: communicationMethodEnum(
-			"communication_method",
-		).notNull(),
+		communicationMethodId: integer("communication_method_id")
+			.notNull()
+			.references(() => communicationMethods.id),
 
 		url: text("url").notNull(),
 
@@ -32,5 +39,8 @@ export const providerAccessMethods = pgTable(
 	},
 	(table) => [
 		index("idx_provider_access_methods_provider_id").on(table.providerId),
+		index("idx_provider_access_methods_communication_method_id").on(
+			table.communicationMethodId,
+		),
 	],
 );

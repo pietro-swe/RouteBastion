@@ -1,5 +1,6 @@
 import { admins } from "./tables/admins";
 import { apiKeys } from "./tables/api-keys";
+import { communicationMethods } from "./tables/communication-methods";
 import { constraints } from "./tables/constraints";
 import { customers } from "./tables/customers";
 import { providerAccessMethods } from "./tables/provider-access-methods";
@@ -11,6 +12,7 @@ import { vehicles } from "./tables/vehicles";
 export const schema = {
 	admins,
 	apiKeys,
+	communicationMethods,
 	constraints,
 	customers,
 	providerAccessMethods,

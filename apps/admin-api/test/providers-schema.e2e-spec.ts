@@ -56,3 +56,61 @@ describe("providers schema — providers_name_unique partial index", () => {
 		});
 	});
 });
+
+describe("providers schema — communication_methods lookup table", () => {
+	it("holds exactly the two seeded rows, ordered by id", async () => {
+		const result = await pool.query<{ id: number; label: string }>(
+			`SELECT id, label FROM communication_methods ORDER BY id`,
+		);
+
+		expect(result.rows).toEqual([
+			{ id: 1, label: "HTTP" },
+			{ id: 2, label: "Protocol Buffers" },
+		]);
+	});
+
+	it("no longer has a communication_method PG enum type (PROV-21)", async () => {
+		const result = await pool.query(
+			`SELECT 1 FROM pg_type WHERE typname = 'communication_method'`,
+		);
+
+		expect(result.rows).toEqual([]);
+	});
+
+	it("provider_access_methods.communication_method_id is an integer column", async () => {
+		const columnResult = await pool.query<{ data_type: string }>(
+			`SELECT data_type FROM information_schema.columns
+			 WHERE table_name = 'provider_access_methods'
+			   AND column_name = 'communication_method_id'`,
+		);
+		expect(columnResult.rows).toEqual([{ data_type: "integer" }]);
+	});
+
+	it("provider_access_methods.communication_method_id has an FK constraint to communication_methods(id)", async () => {
+		const fkResult = await pool.query(
+			`SELECT 1
+			 FROM information_schema.table_constraints tc
+			 JOIN information_schema.key_column_usage kcu
+			   ON tc.constraint_name = kcu.constraint_name
+			 JOIN information_schema.constraint_column_usage ccu
+			   ON tc.constraint_name = ccu.constraint_name
+			 WHERE tc.constraint_type = 'FOREIGN KEY'
+			   AND tc.table_name = 'provider_access_methods'
+			   AND kcu.column_name = 'communication_method_id'
+			   AND ccu.table_name = 'communication_methods'`,
+		);
+		expect(fkResult.rows).toHaveLength(1);
+	});
+
+	it("re-running the seed INSERT is a no-op (PROV-22)", async () => {
+		await pool.query(
+			`INSERT INTO "communication_methods" ("id", "label") VALUES
+				(1, 'HTTP'),
+				(2, 'Protocol Buffers')
+			 ON CONFLICT ("id") DO NOTHING`,
+		);
+
+		const result = await pool.query("SELECT id FROM communication_methods");
+		expect(result.rows).toHaveLength(2);
+	});
+});
