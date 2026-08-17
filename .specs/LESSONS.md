@@ -32,6 +32,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: spec.md Edge Cases — concurrent requests with the same key (KEYVAL-03) (broker/auth)
 - last seen: 2026-07-16T18:08:47Z
 
+### L-004 — When a design risk calls for a specific query-count/batching property (e.g. R-02 N+1 avoidance), add a discriminating test (query spy or count assertion) — functional-output-only tests cannot catch a regression to per-row querying since the result is unchanged.
+- signal: `surviving_mutant` · recurrence: 1 feature(s) · scope: `admin-api/repository-layer` · harmful: 0
+- features: cloud-providers-crud
+- evidence: drizzle-providers.repository.ts:list() batchAssembleAggregates (admin-api/repository-layer)
+- last seen: 2026-08-17T14:44:31Z
+
 ## Quarantined (failed when applied — ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

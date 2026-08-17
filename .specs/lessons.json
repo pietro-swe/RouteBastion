@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 4,
+  "next_id": 5,
   "lessons": [
     {
       "id": "L-001",
@@ -58,6 +58,24 @@
       ],
       "created": "2026-07-16T18:08:47Z",
       "last_seen": "2026-07-16T18:08:47Z"
+    },
+    {
+      "id": "L-004",
+      "key": "surviving_mutant::when a design risk calls for a specific query count batching property e g r 02 n 1 avoidance add a discriminating test query spy or count assertion functional output only tests cannot catch a regression to per row querying since the result is unchanged",
+      "text": "When a design risk calls for a specific query-count/batching property (e.g. R-02 N+1 avoidance), add a discriminating test (query spy or count assertion) — functional-output-only tests cannot catch a regression to per-row querying since the result is unchanged.",
+      "signal": "surviving_mutant",
+      "scope": "admin-api/repository-layer",
+      "status": "candidate",
+      "features": [
+        "cloud-providers-crud"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "drizzle-providers.repository.ts:list() batchAssembleAggregates (admin-api/repository-layer)"
+      ],
+      "created": "2026-08-17T14:44:31Z",
+      "last_seen": "2026-08-17T14:44:31Z"
     }
   ]
 }
