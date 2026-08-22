@@ -27,6 +27,8 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 | AD-015 | active | 2026-08-22 | Métricas de rede da Engine (latência, network hops) são resumidas numa **estimativa pontual via EWMA com α = 0.2**, não numa faixa min/max por vendor. A primeira amostra semeia o acumulador verbatim. | A normalização min-max precisa de **um escalar por vendor** (o min/max é calculado *entre* candidatos); uma faixa por vendor não alimenta a fórmula. EWMA mantém ~5 observações relevantes, custa um float por métrica (sem buffer) e reflete degradação recente em poucas sondagens. |
 | AD-016 | active | 2026-08-22 | Vendor **sem amostra** de um critério de runtime é **excluído do cálculo de min/max** daquele critério e recebe `neutralScore = 0.5`. | Incluí-lo como zero distorceria a escala de todos os outros (o vendor genuinamente mais rápido deixaria de pontuar 1). Dar-lhe 1 inundaria um vendor recém-cadastrado de tráfego; dar-lhe 0 o mataria de fome permanentemente, já que ele nunca receberia requisição para gerar amostra. |
 | AD-017 | active | 2026-08-22 | O preço usado na pontuação é o **preço efetivo da operação**, derivado do `PriceType`: `PerRequest` → `Price`; `PerWaypoint` → `Price × WaypointsCount`. Como depende do nº de waypoints da requisição, o preço normalizado **não pode ser pré-computado nem cacheado** por vendor. | `Price` bruto não é comparável entre modelos de cobrança — R$0,01/waypoint e R$0,05/requisição não vivem no mesmo eixo. Corrige uma suposição inicial de que preço seria estático e cacheável; o `PriceType` derruba essa premissa. O cálculo é O(n) sobre uma lista já filtrada, então o custo é irrelevante. |
+| AD-018 | active | 2026-08-22 | Todo provedor de rotas do broker vive em **`internal/infra/vendor_router`** (package `vendorrouter`) e implementa a interface **`VendorClient`**. Dentro de cada implementação, **transporte e tradução são separados**: `OptimizeSync` disca e chama; `build*Request`/`map*Response` são funções puras. `internal/infra/clients` foi removido. | A tradução é onde os bugs moram (quatro foram corrigidos na migração) e é o que precisa de teste; misturá-la com a chamada de rede tornava a suíte dependente de credenciais Google. Com a separação, a suíte inteira do pacote roda offline. |
+| AD-019 | active | 2026-08-22 | Um provedor **recusa** operações que não sabe modelar, com erro tipado (`ErrCodeInvalidInput`, reconhecível por `IsUnsupportedOperation`), em vez de degradar o resultado. Erro de chamada é distinto (`NewInfrastructureError`) — o despachante precisa separar "este vendor não sabe fazer isso" de "este vendor falhou". Concretamente, `GoogleRoutesClient` recusa mais de um veículo, shipments com `Pickup != Delivery`, e mais de 25 paradas. | A Routes API reordena waypoints livremente e não conhece precedência entre paradas; aceitar um shipment de dois pontos produziria rota que entrega antes de coletar, **sem erro**. A assimetria de capacidade entre provedores é também o que dá sentido ao narrowing da Engine e ao próprio corretor existir. |
 
 ---
 
@@ -34,43 +36,45 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 
 **Última atualização:** 2026-08-22
 
-**Feature anterior:** `cloud-providers-crud` — 100% completa, Verifier PASS (`.specs/features/cloud-providers-crud/validation.md`, range `da29b5a..b24d9af`). 1 mutante sobreviveu (R-02, batch-loading anti-N+1 sem teste discriminante) — registrado como lição candidata **L-004** em `.specs/LESSONS.md`, gap de *cobertura*, não de código. Nada pendente.
+**Feature anterior:** **Fundação da Engine de seleção de vendors** (`apps/broker/pkg/engine/`) — completa e verificada, commits `ac33e21..09326dd`. Decisões AD-013 a AD-017. Pipeline ponta a ponta: snapshot privado do pool → 5 filtros de narrowing puros → preço efetivo → 3 passes de pontuação WSM → vencedor com desempate determinístico. `fetchAvailableVendors` virou a porta `VendorConfigSource`.
 
-**Trabalho atual:** **Fundação da Engine de seleção de vendors** (`apps/broker/pkg/engine/`) — **completa e verificada**. Decisões: AD-013 a AD-017.
+**Trabalho atual:** **Pacote `vendor_router`** (`apps/broker/internal/infra/vendor_router/`) — **completo e verificado**. Decisões: AD-018, AD-019. Commits `5007c20..ee5b941`.
 
-> ⚠️ **Não seguiu o fluxo tlc-spec-driven.** Foi planejada em plan mode a partir de uma revisão de design conversacional, não via Specify → Design → Tasks → Execute → Verify. Por isso **não existe** `.specs/features/engine-vendor-selection/` com `spec.md`/`validation.md`, e não houve Verifier independente. O plano executado está em `~/.claude/plans/ok-vamos-seguir-com-splendid-crane.md` (fora do repo). Se essa rastreabilidade for necessária para a dissertação, o caminho é retro-especificar a feature.
+> ⚠️ **Nenhum dos dois seguiu o fluxo tlc-spec-driven.** Ambos foram planejados em plan mode a partir de revisão de design conversacional, não via Specify → Design → Tasks → Execute → Verify. Não existem `.specs/features/engine-vendor-selection/` nem `.specs/features/vendor-router/`, e não houve Verifier independente. Os planos executados ficaram em `~/.claude/plans/` (fora do repo, e o segundo sobrescreveu o primeiro). Se a rastreabilidade for necessária para a dissertação, o caminho é retro-especificar as duas features.
 
-**O que foi entregue:** pipeline de seleção ponta a ponta — snapshot privado do pool → 5 filtros de narrowing puros (online, endereço textual, waypoints, certificados, SLA) → preço efetivo → 3 passes de pontuação WSM (preço, latência, hops) → vencedor com desempate determinístico. `fetchAvailableVendors` virou a porta `VendorConfigSource` (interface), fakeável nos testes.
+**O que o `vendor_router` entrega:** interface `VendorClient` + três implementações — `GoogleFleetRoutingClient` (Route Optimization API, VRP completo), `GoogleRoutesClient` (Maps Routes API, TSP de um veículo — **novo**) e `FakeRouteOptimizer` (vizinho mais próximo com haversine, offline). `internal/infra/clients/` foi removido; ninguém o importava.
 
-**Commits (7, um por task):** `ac33e21..09326dd` em `main`.
+**Quatro bugs pré-existentes corrigidos na migração**, cada um fixado por um teste:
+- `make([]T, n)` seguido de `append` em três lugares do fleet routing e três do fake — o request ia com `Shipment`/`Vehicle` nil na frente, e o fake devolvia paradas fantasma em (0, 0) com distância inflada.
+- Longitude de entrega lida de `Delivery.Latitude` (copy-paste) — punha toda entrega no meridiano errado.
+- `route.Metrics.TravelDistanceMeters` sem checagem de nil — `Metrics` é opcional na resposta.
+- `Parent: "projects/routebastion"` hardcoded → agora vem de `GOOGLE_CLOUD_PROJECT` (campo novo em `AppEnvConfig`, já no `.env.example`).
 
-**Suites:** broker 83/83 com `-race` em 21 pacotes · `gofmt` limpo · `go build` OK · `go vet` sem issues. Os 6 critérios de aceite do plano verificados individualmente, incluindo `TestConcurrentSelectionsDoNotDrainThePool` sob `-race -count=3` (é o teste que prova que o bug original — narrowing mutando estado compartilhado — está morto).
+**Suites:** broker 114/114 com `-race` em 20 pacotes · `go build`/`go vet` limpos. **A suíte do `vendor_router` roda inteiramente offline** — nenhum teste exige credenciais Google nem rede; é a prova de que transporte e tradução ficaram separados (AD-018).
 
-**Escolhas com dívida consciente:**
-- `normalizeBenefit` está implementada e testada mas **sem chamador em produção** — existe para quando entrar um critério de benefício (throughput, uptime). É intencional, não código morto por descuido.
-- Stubs removidos de `engine.go` por pertencerem a outra camada, a voltar nos planos seguintes: `routeOperationToFinalVendor`, `checkIfVendorIsRateLimited`, `queueOperation`, `dispatchVendorPoolObserverWorker`, `dispatchAsyncOperationObserverWorker`, `dispatchVendorNetworkMetricsObserverWorker`, `Destroy`, `warmUp`.
-- O TODO sobre narrowing por *features* de provedor continua comentado em `engine.go` (decisão do usuário: provavelmente não entra a tempo).
+**Não verificado:** que as chamadas reais ao Google funcionam. Exige ADC, as duas APIs habilitadas no projeto e `GOOGLE_CLOUD_PROJECT` configurado. Nenhum teste afirma isso. Ponto de atenção para a primeira chamada real: a Routes API **exige** o header `X-Goog-FieldMask` e o client GAPIC não o preenche — vai via `metadata.AppendToOutgoingContext` em `routes.go`; um campo faltando na máscara volta **zerado, sem erro**.
 
-**Próximo passo natural — distribuição de config Admin API → Redis → Engine.** Desenho já validado, ainda não implementado:
-1. **Redis ainda não é dependência do broker** — está no `docker-compose.yaml` mas não no `go.mod`; a única menção no código Go era um comentário. É trabalho net-new: client, config em `pkg/env/env_config.go`, wiring.
-2. Admin API grava **payload antes da chave de versão** (`SET vendors:pool` → `SET vendors:version`). A ordem importa: versão nova + payload velho deixaria a Engine com dado velho para sempre; o inverso é inofensivo.
+**Dívida consciente:**
+- `pkg/instrumentation/tracing.go` não passa `gofmt` — **pré-existente** desde o commit inicial `90f594a`, intocado nestes trabalhos. Correção trivial, deixada de fora para não misturar ruído.
+- `normalizeBenefit` (Engine) está testada mas sem chamador em produção — reservada para o primeiro critério de benefício (throughput, uptime).
+- `VendorClient` só tem o caminho síncrono; não há `OptimizeAsync`.
+- Relaxamento possível no `GoogleRoutesClient`: o caso "depósito" (todos os `Pickup` iguais ao `Vehicle.Start`) também não tem precedência a violar e poderia ser aceito mapeando só as entregas como intermediates.
+
+**Próximo passo natural — ligar a Engine ao despacho.** `optimization.OptimizeSync` ainda é stub que dorme 10ms. Falta: chamar `SelectMostSuitableVendor`, mapear o `VendorConfig` vencedor para um `VendorClient`, e despachar. Decisões em aberto: de onde vêm os pesos do WSM (payload da requisição, default do broker, ou por cliente/plano) e como um `VendorConfig` identifica sua implementação (por ID de vendor, por `ConnectionMethod`, ou por registry). Bom candidato a seguir: instrumentar a chamada real para alimentar `Engine.ObserveLatency`/`ObserveNetworkHops` e fechar o ciclo de realimentação — resultado forte para a dissertação.
+
+**Depois disso — distribuição de config Admin API → Redis → Engine.** Desenho validado, não implementado:
+1. **Redis ainda não é dependência do broker** — está no `docker-compose.yaml` mas não no `go.mod`. Trabalho net-new: client, config em `pkg/env/env_config.go`, wiring.
+2. Admin API grava **payload antes da chave de versão** (`SET vendors:pool` → `SET vendors:version`). Versão nova + payload velho deixaria a Engine congelada; o inverso é inofensivo.
 3. Broker faz **polling da chave de versão**, não Pub/Sub — Pub/Sub do Redis é fire-and-forget e a mensagem some se o broker estiver reconectando.
-4. **Refresh completo periódico** (~5 min) independente da versão, como rede de segurança contra divergência do dual-write (DB grava, Redis falha). Consistência eventual com limite superior conhecido; outbox transacional julgado fora de escopo.
-5. **Cold start:** Redis vazio (deploy novo/flush) deixa a Engine sem vendors. Precisa de `warmUp` buscando da Admin API via gRPC — reusar o canal já montado em `internal/infra/grpc/` para key validation.
+4. **Refresh completo periódico** (~5 min) independente da versão, contra divergência do dual-write.
+5. **Cold start:** `warmUp` via gRPC reusando o canal de `internal/infra/grpc/`.
 6. O refresh **deve preservar `runtimes`** (AD-013).
 
-**Campos que faltam na Admin API** para alimentar a Engine (comparação de `apps/packages/contracts/src/providers.ts` com o que `VendorConfig` consome). Já existe: `accessMethods` (→ `ConnectionMethod`/`ConnectionURL`), `supportsAsyncOperations`. Falta:
-- `maxWaypointsPerRequest` é **um só** — a Engine precisa de `MaxSyncWaypoints` **e** `MaxAsyncWaypoints` separados
-- `supportsTextualAddress`
-- `securityCertificates` (relação N:N, provavelmente tabela própria)
-- `priceType` + `price`
-- `sla`
+**Campos que faltam na Admin API** para alimentar `VendorConfig`. Já existe: `accessMethods`, `supportsAsyncOperations`. Falta: split `maxSyncWaypoints`/`maxAsyncWaypoints` (hoje é um só `maxWaypointsPerRequest`), `supportsTextualAddress`, `securityCertificates` (N:N), `priceType`+`price`, `sla`. Migração Drizzle + contracts + service/repository + formulário na Admin UI — mecânico, espelha o CRUD de `providers`.
 
-Trabalho: migração Drizzle + contracts + service/repository + formulário na Admin UI. Mecânico, espelha o CRUD de `providers` já feito.
+**Ação externa pendente (fora deste repo, não bloqueia nada):** atualizar o ERD no DBDiagram (https://dbdocs.io/pietro.developer/RouteBastionDB) — trocar o enum `communication_method` pela tabela `communication_methods`, adicionar `providers_name_unique` — e re-exportar `docs/images/ERD.png`. Os campos novos acima entram no mesmo passe.
 
-**Ação externa pendente (fora deste repo, não bloqueia nada):** atualizar o ERD autoritativo no DBDiagram (https://dbdocs.io/pietro.developer/RouteBastionDB) — substituir o enum `communication_method` pela tabela `communication_methods`, adicionar `providers_name_unique` — e re-exportar `docs/images/ERD.png`. Sinalizado inline em `docs/ARCHITECTURE.md`. Os campos novos acima entram no mesmo passe.
-
-**Estado atual:** `main` local, **7 commits à frente de `origin/main`** (que está em `1742d23`), não pushada. Perguntar ao usuário antes de qualquer `git push`.
+**Estado atual:** `main` local, **14 commits à frente de `origin/main`** (que está em `1742d23`), não pushada. Perguntar ao usuário antes de qualquer `git push`.
 
 **Branch:** `main`.
 
@@ -83,3 +87,5 @@ Trabalho: migração Drizzle + contracts + service/repository + formulário na A
 - **Testes Go do broker:** stdlib `testing` puro, table-driven, com fakes escritos à mão — **sem testify** (não está no `go.mod`). Padrão de fake: ver `internal/modules/auth/validator_test.go` e `pkg/engine/engine_test.go` (`fakeVendorConfigSource`). Rodar sempre com `-race`: `cd apps/broker && go test ./... -race`.
 - **`concurrency.SafeMap` guarda apenas o mapa, não o apontado.** `Get`/`Set`/`Values` são seguros, mas mutar através de um `*V` recuperado do mapa **não** é protegido. Para valores mutáveis, guarde por valor e faça copy-on-write (`Get` → mutar a cópia → `Set`), como `Engine.ObserveLatency` faz com `VendorRuntime`. `Values()` devolve um snapshot cuja slice é do chamador.
 - **`NewSafeMap` é obrigatório.** Um `SafeMap` de valor zero tem o mapa interno `nil` e entra em panic no primeiro `Set`; guardar o campo como `*SafeMap` inicializado pelo construtor (o `Engine` já fazia isso errado e foi corrigido em `ac33e21`).
+- **Provedores de rota (`internal/infra/vendor_router/`):** um arquivo por provedor, cada um com `OptimizeSync` (transporte) + `build*Request`/`map*Response` (tradução pura). Para adicionar um provedor: implementar `VendorClient`, validar na função `build*` o que ele não sabe fazer via `newUnsupportedOperationError`, e acrescentar a asserção `var _ VendorClient = (*NovoClient)(nil)` em `router_test.go` — nada consome a interface ainda, então sem a asserção o compilador não reclama de divergência.
+- **`cloud.google.com/go/maps` cobre os dois provedores Google** sem dependência nova: `routeoptimization/apiv1` (Fleet Routing) e `routing/apiv2` (Routes). Ambos autenticam por ADC. A Routes API exige `X-Goog-FieldMask` em metadata gRPC (chave minúscula) — sem ele a chamada falha; com ele incompleto, os campos ausentes voltam zerados sem erro.

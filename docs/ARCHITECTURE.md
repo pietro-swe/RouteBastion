@@ -63,6 +63,22 @@ O pool de provedores é dividido por dono do dado:
 
 Um refresh de configuração precisa **preservar** a telemetria — caso contrário uma edição de preço no painel apagaria as métricas observadas e a Engine voltaria a pontuar sem dados até os workers reamostrarem (AD-013).
 
+## Provedores
+
+Cada provedor de otimização de rotas é uma implementação de `VendorClient`, em `apps/broker/internal/infra/vendor_router/`. O pacote concentra as duas responsabilidades de falar com um provedor: a **conexão** (gRPC/HTTP) e a **tradução** entre as estruturas internas do RouteBastion e as do provedor. As duas ficam separadas dentro de cada implementação — `OptimizeSync` disca e chama; as funções `build*Request`/`map*Response` são puras e testáveis sem rede.
+
+Os provedores têm **capacidades deliberadamente assimétricas**, e é essa assimetria que dá sentido a existir um corretor:
+
+| Provedor | O que resolve | Limites |
+| --- | --- | --- |
+| **Google Fleet Routing** (Route Optimization API) | PRV completo: múltiplos veículos, shipments com coleta e entrega distintas, respeitando a precedência entre elas | — |
+| **Google Routes** (Maps Routes API) | Caixeiro viajante de um veículo só, com reordenação de waypoints | 1 veículo; no máximo 25 paradas; **não conhece precedência** entre paradas |
+| **Fake** (interno) | Vizinho mais próximo com distância de haversine, respeitando coleta antes de entrega | Sem chamada externa; para desenvolvimento e testes |
+
+Um provedor **recusa explicitamente** o que não sabe modelar, com erro tipado, em vez de devolver um resultado degradado. O caso concreto: a Routes API reordena os waypoints livremente e não tem noção de "visite X antes de Y", então um shipment com coleta e entrega em lugares diferentes não pode ser expresso — o otimizador estaria livre para devolver uma rota que entrega antes de coletar. Em vez de produzir isso silenciosamente, o provedor recusa a operação (`.specs/STATE.md`, AD-019).
+
+É essa declaração de capacidade que a Engine usa para filtrar candidatos antes de pontuar.
+
 ## Diagrama Entidade-Relacionamento
 
 ![Diagrama Entidade-Relacionamento](images/erd/2026-08-17.png)
