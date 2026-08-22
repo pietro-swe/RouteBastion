@@ -10,6 +10,12 @@ type candidate struct {
 
 	effectivePrice float64
 	score          float64
+
+	// Per-criterion normalized values, kept so the selection trace can show
+	// which criterion actually decided the outcome.
+	normalizedPrice       float64
+	normalizedLatency     float64
+	normalizedNetworkHops float64
 }
 
 // Every narrowDownBy* function is pure: it only reads the input slice,

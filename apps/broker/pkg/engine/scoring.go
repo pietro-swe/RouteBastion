@@ -37,6 +37,7 @@ func scoreCriterion(
 	valueOf func(candidate) float64,
 	hasValue func(candidate) bool,
 	normalize func(value, min, max float64) float64,
+	record func(c *candidate, normalized float64),
 ) []candidate {
 	lowest, highest := 0.0, 0.0
 	seen := false
@@ -59,11 +60,13 @@ func scoreCriterion(
 	}
 
 	for i := range candidates {
-		if !hasValue(candidates[i]) {
-			candidates[i].score += weight * neutralScore
-			continue
+		normalized := neutralScore
+		if hasValue(candidates[i]) {
+			normalized = normalize(valueOf(candidates[i]), lowest, highest)
 		}
-		candidates[i].score += weight * normalize(valueOf(candidates[i]), lowest, highest)
+
+		record(&candidates[i], normalized)
+		candidates[i].score += weight * normalized
 	}
 
 	return candidates
@@ -79,6 +82,7 @@ func calculateVendorPriceScores(candidates []candidate, weight float64) []candid
 		func(c candidate) float64 { return c.effectivePrice },
 		func(candidate) bool { return true },
 		normalizeCost,
+		func(c *candidate, normalized float64) { c.normalizedPrice = normalized },
 	)
 }
 
@@ -90,6 +94,7 @@ func calculateVendorLatencyScores(candidates []candidate, weight float64) []cand
 		func(c candidate) float64 { return c.runtime.LatencyMs.Value() },
 		func(c candidate) bool { return c.runtime.LatencyMs.HasSample() },
 		normalizeCost,
+		func(c *candidate, normalized float64) { c.normalizedLatency = normalized },
 	)
 }
 
@@ -101,6 +106,7 @@ func calculateVendorNetworkHopScores(candidates []candidate, weight float64) []c
 		func(c candidate) float64 { return c.runtime.NetworkHops.Value() },
 		func(c candidate) bool { return c.runtime.NetworkHops.HasSample() },
 		normalizeCost,
+		func(c *candidate, normalized float64) { c.normalizedNetworkHops = normalized },
 	)
 }
 
