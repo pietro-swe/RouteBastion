@@ -226,3 +226,20 @@ func TestSelectMostSuitableVendorWithASinglePooledVendor(t *testing.T) {
 		t.Errorf("expected \"lonely\", got %q", got.ID)
 	}
 }
+
+func TestEngineVendorConfigLookup(t *testing.T) {
+	wanted := testConfig("wanted", nil)
+	engine := newTestEngine(t, wanted, testConfig("other", nil))
+
+	got, found := engine.VendorConfig("wanted")
+	if !found {
+		t.Fatal("expected the config to be found")
+	}
+	if got != wanted {
+		t.Error("expected the shared config pointer back")
+	}
+
+	if _, found := engine.VendorConfig("never-existed"); found {
+		t.Error("expected an unknown id to report not found")
+	}
+}

@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	routesVendorName = "google-routes"
 
 	// routesMaxIntermediates is the Routes API cap on intermediate waypoints.
 	routesMaxIntermediates = 25
@@ -39,7 +38,7 @@ func NewGoogleRoutesClient() *GoogleRoutesClient {
 	return &GoogleRoutesClient{}
 }
 
-func (c *GoogleRoutesClient) Name() string { return routesVendorName }
+func (c *GoogleRoutesClient) Name() string { return AdapterGoogleRoutes }
 
 func (c *GoogleRoutesClient) OptimizeSync(
 	ctx context.Context,
@@ -52,7 +51,7 @@ func (c *GoogleRoutesClient) OptimizeSync(
 
 	client, err := routing.NewRoutesClient(ctx)
 	if err != nil {
-		return nil, newVendorCallError(routesVendorName, err)
+		return nil, newVendorCallError(AdapterGoogleRoutes, err)
 	}
 	defer client.Close()
 
@@ -60,7 +59,7 @@ func (c *GoogleRoutesClient) OptimizeSync(
 
 	resp, err := client.ComputeRoutes(ctx, req)
 	if err != nil {
-		return nil, newVendorCallError(routesVendorName, err)
+		return nil, newVendorCallError(AdapterGoogleRoutes, err)
 	}
 
 	return mapComputeRoutesResponse(resp, input)
@@ -79,20 +78,20 @@ func buildComputeRoutesRequest(
 	input shared.OptimizationRequestInput,
 ) (*routingpb.ComputeRoutesRequest, error) {
 	if len(input.Vehicles) == 0 {
-		return nil, newUnsupportedOperationError(routesVendorName, "exactly one vehicle is required")
+		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "exactly one vehicle is required")
 	}
 	if len(input.Vehicles) > 1 {
 		return nil, newUnsupportedOperationError(
-			routesVendorName,
+			AdapterGoogleRoutes,
 			"a single vehicle is supported; this operation has more than one",
 		)
 	}
 	if len(input.Shipments) == 0 {
-		return nil, newUnsupportedOperationError(routesVendorName, "at least one shipment is required")
+		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "at least one shipment is required")
 	}
 	if len(input.Shipments) > routesMaxIntermediates {
 		return nil, newUnsupportedOperationError(
-			routesVendorName,
+			AdapterGoogleRoutes,
 			fmt.Sprintf("at most %d stops are supported, got %d", routesMaxIntermediates, len(input.Shipments)),
 		)
 	}
@@ -101,7 +100,7 @@ func buildComputeRoutesRequest(
 	for _, shipment := range input.Shipments {
 		if shipment.Pickup != shipment.Delivery {
 			return nil, newUnsupportedOperationError(
-				routesVendorName,
+				AdapterGoogleRoutes,
 				"pickup-before-delivery ordering cannot be guaranteed, "+
 					"so shipments must pick up and deliver at the same place",
 			)
@@ -142,7 +141,7 @@ func mapComputeRoutesResponse(
 	input shared.OptimizationRequestInput,
 ) ([]shared.OptimizationRequestOutput, error) {
 	if resp == nil || len(resp.Routes) == 0 {
-		return nil, newVendorCallError(routesVendorName, errors.New("response carried no route"))
+		return nil, newVendorCallError(AdapterGoogleRoutes, errors.New("response carried no route"))
 	}
 
 	route := resp.Routes[0]
@@ -161,7 +160,7 @@ func mapComputeRoutesResponse(
 	for _, index := range order {
 		if int(index) < 0 || int(index) >= len(input.Shipments) {
 			return nil, newVendorCallError(
-				routesVendorName,
+				AdapterGoogleRoutes,
 				fmt.Errorf("response referenced waypoint %d, which was not sent", index),
 			)
 		}

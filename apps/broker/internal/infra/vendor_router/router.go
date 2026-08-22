@@ -16,6 +16,14 @@ import (
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/customerrors"
 )
 
+// Adapter names identify which integration code serves a vendor. They are
+// the value carried by VendorConfig.Adapter and reported by Name().
+const (
+	AdapterGoogleFleetRouting = "google-fleet-routing"
+	AdapterGoogleRoutes       = "google-routes"
+	AdapterFake               = "fake"
+)
+
 // VendorClient is what every route optimization provider implements.
 type VendorClient interface {
 	// Name is the vendor's stable identifier, used to label spans and to

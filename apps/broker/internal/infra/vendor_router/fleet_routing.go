@@ -11,8 +11,6 @@ import (
 	rpb "cloud.google.com/go/maps/routeoptimization/apiv1/routeoptimizationpb"
 )
 
-const fleetRoutingVendorName = "google-fleet-routing"
-
 // GoogleFleetRoutingClient talks to the Google Cloud Route Optimization
 // API, a full vehicle routing solver: many vehicles, and shipments with
 // distinct pickup and delivery locations whose ordering it honours.
@@ -24,7 +22,7 @@ func NewGoogleFleetRoutingClient(projectID string) *GoogleFleetRoutingClient {
 	return &GoogleFleetRoutingClient{projectID: projectID}
 }
 
-func (c *GoogleFleetRoutingClient) Name() string { return fleetRoutingVendorName }
+func (c *GoogleFleetRoutingClient) Name() string { return AdapterGoogleFleetRouting }
 
 func (c *GoogleFleetRoutingClient) OptimizeSync(
 	ctx context.Context,
@@ -37,13 +35,13 @@ func (c *GoogleFleetRoutingClient) OptimizeSync(
 
 	client, err := routeoptimization.NewClient(ctx)
 	if err != nil {
-		return nil, newVendorCallError(fleetRoutingVendorName, err)
+		return nil, newVendorCallError(AdapterGoogleFleetRouting, err)
 	}
 	defer client.Close()
 
 	result, err := client.OptimizeTours(ctx, req)
 	if err != nil {
-		return nil, newVendorCallError(fleetRoutingVendorName, err)
+		return nil, newVendorCallError(AdapterGoogleFleetRouting, err)
 	}
 
 	return mapOptimizeToursResponse(result, input)
@@ -56,10 +54,10 @@ func buildOptimizeToursRequest(
 	input shared.OptimizationRequestInput,
 ) (*rpb.OptimizeToursRequest, error) {
 	if len(input.Vehicles) == 0 {
-		return nil, newUnsupportedOperationError(fleetRoutingVendorName, "at least one vehicle is required")
+		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "at least one vehicle is required")
 	}
 	if len(input.Shipments) == 0 {
-		return nil, newUnsupportedOperationError(fleetRoutingVendorName, "at least one shipment is required")
+		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "at least one shipment is required")
 	}
 
 	// Length 0 with capacity reserved. `make([]T, n)` followed by append
@@ -113,7 +111,7 @@ func mapOptimizeToursResponse(
 	input shared.OptimizationRequestInput,
 ) ([]shared.OptimizationRequestOutput, error) {
 	if resp == nil {
-		return nil, newVendorCallError(fleetRoutingVendorName, errors.New("empty response"))
+		return nil, newVendorCallError(AdapterGoogleFleetRouting, errors.New("empty response"))
 	}
 
 	results := make([]shared.OptimizationRequestOutput, 0, len(resp.Routes))
@@ -129,7 +127,7 @@ func mapOptimizeToursResponse(
 			index := int(visit.ShipmentIndex)
 			if index < 0 || index >= len(input.Shipments) {
 				return nil, newVendorCallError(
-					fleetRoutingVendorName,
+					AdapterGoogleFleetRouting,
 					errors.New("response referenced an unknown shipment index"),
 				)
 			}

@@ -107,6 +107,13 @@ func (e *Engine) SetOfflineStatus(vendorID string, isOffline bool) {
 	e.runtimes.Set(vendorID, runtime)
 }
 
+// VendorConfig returns the administered config for a vendor ID. The
+// dispatcher uses it to walk the ranking in a SelectionTrace, which carries
+// vendor IDs but deliberately not dispatch concerns.
+func (e *Engine) VendorConfig(id string) (*VendorConfig, bool) {
+	return e.configs.Get(id)
+}
+
 // snapshotCandidates builds this request's private working set: the shared
 // config pointer plus a COPY of the runtime telemetry.
 func (e *Engine) snapshotCandidates() []candidate {

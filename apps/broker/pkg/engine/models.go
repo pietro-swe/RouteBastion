@@ -66,6 +66,12 @@ type VendorConfig struct {
 	ID   string
 	Name string
 
+	// Adapter names the integration that serves this vendor, matching
+	// VendorClient.Name(). It is deliberately separate from ID: the ID
+	// identifies the provider record (a UUID, once the Admin API owns it),
+	// while the adapter identifies the code that talks to it.
+	Adapter string
+
 	ConnectionMethod ConnectionMethod
 	ConnectionURL    string
 

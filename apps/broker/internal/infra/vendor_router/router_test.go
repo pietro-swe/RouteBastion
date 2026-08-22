@@ -82,3 +82,20 @@ func TestEveryVendorReportsAStableName(t *testing.T) {
 		seen[got] = true
 	}
 }
+
+func TestAdapterConstantsMatchVendorNames(t *testing.T) {
+	tests := []struct {
+		vendor  VendorClient
+		adapter string
+	}{
+		{NewGoogleFleetRoutingClient("p"), AdapterGoogleFleetRouting},
+		{NewGoogleRoutesClient(), AdapterGoogleRoutes},
+		{NewFakeRouteOptimizer(), AdapterFake},
+	}
+
+	for _, tt := range tests {
+		if tt.vendor.Name() != tt.adapter {
+			t.Errorf("adapter constant %q does not match vendor name %q", tt.adapter, tt.vendor.Name())
+		}
+	}
+}
