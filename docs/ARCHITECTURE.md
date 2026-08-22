@@ -63,6 +63,27 @@ O pool de provedores é dividido por dono do dado:
 
 Um refresh de configuração precisa **preservar** a telemetria — caso contrário uma edição de preço no painel apagaria as métricas observadas e a Engine voltaria a pontuar sem dados até os workers reamostrarem (AD-013).
 
+### O formato de uma requisição
+
+Uma otimização é **uma rota**: um ponto de partida fixo, um conjunto de paradas cuja ordem é o que está sendo decidido, e um destino opcional (ausente, a rota volta ao início).
+
+```json
+{
+  "start": { "id": "deposito", "latitude": -23.54, "longitude": -46.62 },
+  "intermediaries": [
+    { "id": "cliente-a", "address": "Av. Paulista, 1000, São Paulo" },
+    { "latitude": -23.57, "longitude": -46.64 }
+  ],
+  "end": { "latitude": -23.60, "longitude": -46.70 },
+  "weights": { "price": 0.5, "latency": 0.3, "networkHops": 0.2 },
+  "minimumSLA": 99.0
+}
+```
+
+Cada ponto é **exatamente uma** de duas formas: coordenada ou endereço textual. Nunca as duas, nunca nenhuma. O `id` é opcional e serve para o chamador reconhecer suas próprias paradas na ordem devolvida; quem não mandar recebe o índice de origem.
+
+Se **qualquer** ponto vier como endereço, o broker deduz sozinho que a rota precisa de um provedor que fale endereços — não depende de o chamador ter sinalizado isso (AD-026).
+
 ### Do escolhido ao despacho
 
 Escolher não basta: o provedor eleito ainda pode recusar a operação. O `Dispatcher` (`apps/broker/internal/modules/optimization/`) fecha esse laço.
@@ -93,17 +114,17 @@ A variável `ENABLE_FAKE_VENDOR` acrescenta ao pool um otimizador em processo, q
 
 Cada provedor de otimização de rotas é uma implementação de `VendorClient`, em `apps/broker/internal/infra/vendor_router/`. O pacote concentra as duas responsabilidades de falar com um provedor: a **conexão** (gRPC/HTTP) e a **tradução** entre as estruturas internas do RouteBastion e as do provedor. As duas ficam separadas dentro de cada implementação — `OptimizeSync` disca e chama; as funções `build*Request`/`map*Response` são puras e testáveis sem rede.
 
-Os provedores têm **capacidades deliberadamente assimétricas**, e é essa assimetria que dá sentido a existir um corretor:
+Os provedores têm **capacidades deliberadamente assimétricas**, e é essa assimetria que dá sentido a existir um corretor. Cada um recusa exatamente o que o outro aceita:
 
-| Provedor | O que resolve | Limites |
+| Provedor | Aceita | Recusa |
 | --- | --- | --- |
-| **Google Fleet Routing** (Route Optimization API) | PRV completo: múltiplos veículos, shipments com coleta e entrega distintas, respeitando a precedência entre elas | — |
-| **Google Routes** (Maps Routes API) | Caixeiro viajante de um veículo só, com reordenação de waypoints | 1 veículo; no máximo 25 paradas; **não conhece precedência** entre paradas |
-| **Fake** (interno) | Vizinho mais próximo com distância de haversine, respeitando coleta antes de entrega | Sem chamada externa; para desenvolvimento e testes |
+| **Google Routes** (Maps API) | endereço textual, `placeId`, coordenada | rotas com mais de 25 paradas |
+| **Google Fleet Routing** (Route Optimization API) | rotas grandes, `placeId`, coordenada | **endereço textual** — o SDK não tem essa forma |
+| **Fake** (interno) | coordenada | endereço textual; serve rotas inventadas, para desenvolvimento |
 
-Um provedor **recusa explicitamente** o que não sabe modelar, com erro tipado, em vez de devolver um resultado degradado. O caso concreto: a Routes API reordena os waypoints livremente e não tem noção de "visite X antes de Y", então um shipment com coleta e entrega em lugares diferentes não pode ser expresso — o otimizador estaria livre para devolver uma rota que entrega antes de coletar. Em vez de produzir isso silenciosamente, o provedor recusa a operação (`.specs/STATE.md`, AD-019).
+Um provedor **recusa explicitamente** o que não sabe modelar, com erro tipado, em vez de devolver um resultado degradado. O caso mais claro: o Fleet Routing só aceita coordenadas e `placeId`, então um pedido com endereço textual é impossível para ele — descartar o endereço e rotear para o lugar errado seria pior que recusar (`.specs/STATE.md`, AD-019 e AD-025).
 
-É essa declaração de capacidade que a Engine usa para filtrar candidatos antes de pontuar.
+É essa declaração de capacidade que a Engine usa para filtrar candidatos antes de pontuar — e por isso um pedido com endereço nem chega a ser tentado no Fleet Routing.
 
 ## Observabilidade
 

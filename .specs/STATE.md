@@ -28,12 +28,15 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 | AD-016 | active | 2026-08-22 | Vendor **sem amostra** de um critério de runtime é **excluído do cálculo de min/max** daquele critério e recebe `neutralScore = 0.5`. | Incluí-lo como zero distorceria a escala de todos os outros (o vendor genuinamente mais rápido deixaria de pontuar 1). Dar-lhe 1 inundaria um vendor recém-cadastrado de tráfego; dar-lhe 0 o mataria de fome permanentemente, já que ele nunca receberia requisição para gerar amostra. |
 | AD-017 | active | 2026-08-22 | O preço usado na pontuação é o **preço efetivo da operação**, derivado do `PriceType`: `PerRequest` → `Price`; `PerWaypoint` → `Price × WaypointsCount`. Como depende do nº de waypoints da requisição, o preço normalizado **não pode ser pré-computado nem cacheado** por vendor. | `Price` bruto não é comparável entre modelos de cobrança — R$0,01/waypoint e R$0,05/requisição não vivem no mesmo eixo. Corrige uma suposição inicial de que preço seria estático e cacheável; o `PriceType` derruba essa premissa. O cálculo é O(n) sobre uma lista já filtrada, então o custo é irrelevante. |
 | AD-018 | active | 2026-08-22 | Todo provedor de rotas do broker vive em **`internal/infra/vendor_router`** (package `vendorrouter`) e implementa a interface **`VendorClient`**. Dentro de cada implementação, **transporte e tradução são separados**: `OptimizeSync` disca e chama; `build*Request`/`map*Response` são funções puras. `internal/infra/clients` foi removido. | A tradução é onde os bugs moram (quatro foram corrigidos na migração) e é o que precisa de teste; misturá-la com a chamada de rede tornava a suíte dependente de credenciais Google. Com a separação, a suíte inteira do pacote roda offline. |
-| AD-019 | active | 2026-08-22 | Um provedor **recusa** operações que não sabe modelar, com erro tipado (`ErrCodeInvalidInput`, reconhecível por `IsUnsupportedOperation`), em vez de degradar o resultado. Erro de chamada é distinto (`NewInfrastructureError`) — o despachante precisa separar "este vendor não sabe fazer isso" de "este vendor falhou". Concretamente, `GoogleRoutesClient` recusa mais de um veículo, shipments com `Pickup != Delivery`, e mais de 25 paradas. | A Routes API reordena waypoints livremente e não conhece precedência entre paradas; aceitar um shipment de dois pontos produziria rota que entrega antes de coletar, **sem erro**. A assimetria de capacidade entre provedores é também o que dá sentido ao narrowing da Engine e ao próprio corretor existir. |
+| AD-019 | superseded by AD-025 | 2026-08-22 | Um provedor **recusa** operações que não sabe modelar, com erro tipado (`ErrCodeInvalidInput`, reconhecível por `IsUnsupportedOperation`), em vez de degradar o resultado. Erro de chamada é distinto (`NewInfrastructureError`) — o despachante precisa separar "este vendor não sabe fazer isso" de "este vendor falhou". Concretamente, `GoogleRoutesClient` recusa mais de um veículo, shipments com `Pickup != Delivery`, e mais de 25 paradas. | A Routes API reordena waypoints livremente e não conhece precedência entre paradas; aceitar um shipment de dois pontos produziria rota que entrega antes de coletar, **sem erro**. A assimetria de capacidade entre provedores é também o que dá sentido ao narrowing da Engine e ao próprio corretor existir. **Substituído por AD-025 apenas quanto às recusas concretas** — o modelo de shipments deixou de existir. O princípio (recusar em vez de degradar) e a distinção recusa-vs-falha continuam ativos: Routes recusa mais de 25 intermediários; Fleet Routing e Fake recusam endereço textual. |
 | AD-020 | active | 2026-08-22 | Observabilidade da Engine e do `vendor_router` = **spans OpenTelemetry**. `InitExporter` escolhe o destino: `OTEL_ENDPOINT` vazio → **stdout** (`stdouttrace`), setado → OTLP. Um serviço `jaeger` all-in-one no compose serve o caminho OTLP (UI em `:16686`, OTLP/HTTP em `:4318`). Instrumentação de vendor é um **decorator** (`TracedVendorClient`), nunca código dentro de um provedor. `InitExporter`/`InitTracer` passaram a falar em `sdktrace.SpanExporter`. | Não havia coletor algum no projeto e `OTEL_ENDPOINT` não estava configurado em lugar nenhum — todo span exportado desaparecia em silêncio, então instrumentar sem o fallback não tiraria ninguém do escuro. O decorator mantém os três provedores livres de observabilidade, cobre provedores futuros de graça, e concentra a medição de duração no ponto exato onde a realimentação de latência vai entrar. |
 | AD-021 | active | 2026-08-22 | `SelectMostSuitableVendor` devolve `(*VendorConfig, *SelectionTrace, error)`, com o trace **sempre não-nulo, inclusive em erro**. O trace carrega o funil completo: quem cada filtro eliminou (inclusive filtros que não eliminaram ninguém), valores brutos e normalizados por critério, e o vencedor. `EliminatedBy(vendorID)` responde à pergunta feita na prática. No span, o funil vira um **evento por filtro**. | A decisão é dado, não texto de log: testável por asserção em struct, e reaproveitável (resposta de debug, métrica, gráfico da dissertação). O caso que mais precisa de explicação é o de falha — `every vendor was filtered out` sem o funil é uma parede, e é exatamente quando não há vendor para inspecionar. Assinatura mudada enquanto nada consumia a Engine; o raio da quebra terminou nos testes. |
 | AD-022 | active | 2026-08-22 | `VendorConfig.Adapter` nomeia a integração que atende um provedor, casada com `VendorClient.Name()` e com constantes exportadas (`vendorrouter.AdapterGoogleFleetRouting`, `AdapterGoogleRoutes`, `AdapterFake`). É **separado do `ID`**: o ID identifica o registro do provedor (um UUID quando a Admin API for dona dele), o adapter identifica o código. O registry do `Dispatcher` é `map[adapter]VendorClient`. | Amarrar o ID ao nome do adaptador quebraria assim que os IDs virassem UUID do Postgres. `Adapter` entra na lista de campos que a Admin API precisa passar a fornecer. |
 | AD-023 | active | 2026-08-22 | Quando o provedor escolhido **recusa** (`IsUnsupportedOperation`), o `Dispatcher` **desce o ranking** do `SelectionTrace` até alguém aceitar; se todos recusam, devolve a última recusa (400). Quando o provedor **falha** de verdade, o erro é propagado **sem fallback**. O ranking usa o mesmo desempate de `selectHighestScore` (menor ID), então a posição zero é sempre o vencedor da Engine. | Uma recusa é determinística para aquele par provedor+operação, e o ranking já está calculado — não aproveitá-lo desperdiçaria a decisão. Já uma chamada que falhou pode ter sido cobrada; retentar em outro provedor sem idempotência é arriscado. |
 | AD-024 | active | 2026-08-22 | `Engine.ObserveLatency` é alimentada **apenas por chamadas bem-sucedidas**, e a duração é medida em **nanossegundos convertidos para ms** (`Nanoseconds()/1e6`), não `Microseconds()/1000`. | Uma conexão recusada volta em ~1ms; alimentar a EWMA com isso faria um provedor quebrado parecer o mais rápido do pool e atrair todo o tráfego — erro que se auto-reforça. E truncar para microssegundos gravaria `0ms` para um provedor in-process, valor indistinguível de "sem amostra". `ObserveNetworkHops` segue sem alimentação: nada mede hops ainda. |
+| AD-025 | active | 2026-08-22 | O payload de otimização é uma **rota única**: `start` → `intermediaries` → `end` (opcional; ausente = volta ao start). Cada waypoint é **exatamente uma** de duas formas — coordenada (`latitude`+`longitude`, **ponteiros**) ou `address` textual — regra expressa como struct-level validation em `httputils.RegisterWaypointValidation`, não como tag. Cada waypoint aceita um `id` opcional do caller, ecoado na ordem otimizada; sem `id`, recebe o índice de origem. O modelo VRP anterior (shipments com coleta→entrega, múltiplos veículos) foi **removido**, junto com `Shipment`, `Vehicle`, `Point` e `RouteStepKind`. | O formato antigo nasceu para demonstrar o broker e não correspondia ao que os provedores expõem. A rota única é o denominador comum que os dois expressam nativamente. Ponteiros nas coordenadas fecham de quebra a lacuna do "start omitido virando (0,0)". Custo consciente: perde-se multi-veículo, e o Fleet Routing passa a resolver um caixeiro viajante com um solver de VRP. |
+| AD-026 | active | 2026-08-22 | `requiresTextualAddress` é **derivado do payload, com override do caller**: se qualquer waypoint vier como endereço, o broker liga a flag sozinho. | Verificado nos SDKs: a Routes API aceita coordenada, `placeId` **e endereço textual livre**; o Fleet Routing aceita **só** coordenada e `placeId`. Confiar apenas na flag do caller mandaria um pedido com endereço para um provedor incapaz e produziria uma recusa que o broker podia ter evitado. |
+| AD-027 | active | 2026-08-22 | Em tags de binding do `validator/v10`: **`required` numa slice rejeita só `nil`, não `[]`** — para exigir ao menos um elemento use `min=1`; **`required` num campo struct por valor é no-op**, nunca falha nem para o zero (só funciona em ponteiro); e **sem `dive` a validação não entra nos elementos da slice**. Toda regra que dependa disso precisa de teste que a exercite. | Os três comportamentos causaram bugs reais neste repositório, todos silenciosos: validação aninhada morta, `[]` passando, e uma tag `required` que prometia checagem e não entregava nenhuma. Nenhum foi encontrado por leitura das tags — só por teste. |
 
 ---
 
@@ -41,53 +44,66 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 
 **Última atualização:** 2026-08-22
 
-**Trabalhos anteriores concluídos:**
-- **Fundação da Engine** (`pkg/engine/`) — AD-013 a AD-017, `ac33e21..09326dd`.
-- **`vendor_router`** (`internal/infra/vendor_router/`) — AD-018, AD-019, `5007c20..ee5b941`.
-- **Observabilidade** — AD-020, AD-021, `0d31403..2f5bd57`.
+**Trabalhos anteriores concluídos:** Fundação da Engine (AD-013 a AD-017, `ac33e21..09326dd`) · `vendor_router` (AD-018, AD-019, `5007c20..ee5b941`) · Observabilidade (AD-020, AD-021, `0d31403..2f5bd57`) · Ligação Engine→despacho (AD-022 a AD-024, `06e46fb..7ed41cd`).
 
-**Trabalho atual:** **Ligação Engine → despacho** — **completo e verificado**. Decisões: AD-022 a AD-024. Commits `06e46fb..7ed41cd`.
+**Trabalho atual:** **Remodelagem do payload para rota única** — **completo e verificado**. Decisões: AD-025 a AD-027; AD-019 parcialmente superseded. Commits `72b81ee..6b01cbf`.
 
-> ⚠️ **Nenhum destes quatro seguiu o fluxo tlc-spec-driven.** Todos foram planejados em plan mode a partir de revisão de design conversacional. Não existem specs em `.specs/features/` para eles e não houve Verifier independente. Os planos ficaram em `~/.claude/plans/` (fora do repo, cada um sobrescrevendo o anterior). Retro-especificar é o caminho se a rastreabilidade for necessária para a dissertação.
+> ⚠️ **Nenhum destes seguiu o fluxo tlc-spec-driven.** Todos foram planejados em plan mode a partir de revisão conversacional. Não há specs em `.specs/features/` para eles nem Verifier independente. Os planos ficaram em `~/.claude/plans/`, cada um sobrescrevendo o anterior.
 
-**O circuito está fechado.** `POST /v1/optimizations/sync` → autenticação → `Dispatcher` → `Engine.SelectMostSuitableVendor` → ranking → `VendorClient.OptimizeSync` → realimentação de latência. O stub `services.go` foi removido.
+**O payload agora:**
 
-**Verificado manualmente (fora da suíte), via harness HTTP com exporter de spans para stdout:**
-- Requisição real devolve `200` com rota completa: 4 steps (coleta antes de entrega nos dois shipments) e `totalDistanceInKilometers` calculado.
-- **Árvore de spans de três níveis funcionando**: `optimization.OptimizeSync` → `engine.SelectMostSuitableVendor` (5 eventos `engine.filter`, atributos de pool/vencedor/score) e → `vendor.fake.OptimizeSync` (`vendor.outcome=ok`, `vendor.duration_ms=0.002`).
-- **Sensibilidade do WSM no catálogo real** (sem o Fake): com 2 waypoints e peso todo em preço vence `google-routes` (efetivo 0.010 vs 0.050); com **100 waypoints vence `google-fleet-routing`** e o `google-routes` **nem chega a ser pontuado** — o filtro de waypoints o elimina antes (teto de 25 da Routes API). É o cruzamento de preço efetivo do AD-017 e o narrowing do AD-014 visíveis no mesmo experimento. Com peso todo em latência e sem amostras, os dois empatam em 0.500 (neutro do AD-016) e o desempate por ID decide.
+```json
+{
+  "start": {"id": "deposito", "latitude": -23.54, "longitude": -46.62},
+  "intermediaries": [
+    {"id": "cliente-a", "address": "Av. Paulista, 1000"},
+    {"latitude": -23.57, "longitude": -46.64}
+  ],
+  "end": {"latitude": -23.60, "longitude": -46.70},
+  "weights": {"price": 0.5, "latency": 0.3, "networkHops": 0.2},
+  "requiresTextualAddress": false,
+  "minimumSLA": 99.0
+}
+```
 
-**Suites:** broker 159/159 com `-race` em 21 pacotes · `go build`/`go vet`/`gofmt -l .` limpos.
+`POST /v1/optimizations/sync`. Resposta: `{"route": {"stops": [...], "totalDistanceInKilometers": N}}`, com `stops` abrindo no start e fechando no destino.
 
-**Desvio do plano:** as Tasks 4 e 5 viraram **um commit só**. Remover `services.go` quebra `handlers.go`, que cascateia até `http.go` — não havia como manter os dois commits compilando separadamente.
+**A assimetria entre provedores agora é simétrica** — cada um recusa o que o outro aceita:
 
-**Bug corrigido de passagem:** `Vehicle.End` em `internal/shared/dto.go` era `*Point` com `binding:"required"` — ponteiro opcional marcado como obrigatório. Os três vendor clients tratam `nil` como "volta ao ponto de partida", então a tag contradizia o código e rejeitaria com 400 qualquer requisição sem destino final. Estava latente porque nada nunca fez bind de corpo.
+| Provedor | Aceita | Recusa |
+| --- | --- | --- |
+| Google Routes | endereço textual, `placeId`, coordenada | mais de 25 intermediários |
+| Google Fleet Routing | rotas grandes, `placeId`, coordenada | **endereço textual** (o SDK não tem essa forma) |
+| Fake | coordenada | endereço textual (sem geocodificador em processo) |
 
-**Bug conhecido, NÃO corrigido:** `Point.Latitude`/`Point.Longitude` são `float64` com `binding:"required"`, e `required` rejeita o valor zero — **nenhuma coordenada sobre o equador ou o meridiano de Greenwich passa na validação**. Correção: trocar por `binding:"latitude"`/`binding:"longitude"`, que o `validator/v10` já traz. Merece commit próprio.
+**Verificado manualmente (fora da suíte), via harness HTTP:** requisição com 3 intermediários devolve `200` com a ordem otimizada por vizinho mais próximo, IDs do caller ecoados, o intermediário sem `id` recebendo `"2"` (índice de origem), e — sem `end` — a rota voltando ao start. Distância 15,17 km.
+
+**Suites:** broker 189/189 com `-race` em 21 pacotes · `go build`/`go vet`/`gofmt -l .` limpos.
+
+**Três armadilhas do `validator/v10` que causaram bugs reais aqui** (AD-027) — nenhuma encontrada por leitura de tag, só por teste:
+- `required` numa **slice** rejeita `nil`, mas **não** `[]`. Use `min=1`.
+- `required` num **campo struct por valor** é **no-op** — nunca falha, nem para o zero. Só funciona em ponteiro.
+- **Sem `dive`** a validação **não entra** nos elementos da slice: as regras existem no código e não rodam.
+
+**Uma armadilha de teste:** `newTestServer` em `pkg/server/http_test.go` construía o `Server` direto e nunca chamava `registerCustomValidators()`, então os testes de rota rodavam contra validação mais fraca que a do servidor real. Agora chama. Qualquer `Server` montado à mão precisa disso.
+
+**Código morto removido:** os cinco tipos `Google*`, `SaveCustomerInput`, `internal/shared/enums.go` e `internal/modules/optimization/enums.go`.
 
 **Dívida consciente:**
-- Pesos default são **constante hardcoded em `pkg/server/http.go`** (`{Price: 0.5, Latency: 0.3, NetworkHops: 0.2}`). Candidatos a env ou a perfil por cliente na Admin API.
-- `vendorcatalog.StaticSource` é uma **ponte** — números plausíveis, não medidos. Sai quando o adaptador Redis entrar; é troca de construtor em `http.go`, nada mais.
-- **`ENABLE_FAKE_VENDOR`** põe um provedor de rotas inventadas no pool. Serve para rodar o loop sem credenciais Google; não habilitar em outro lugar. Catálogo e registry leem a mesma flag, então não divergem.
-- `Engine.ObserveNetworkHops` continua sem chamador — nada mede hops.
-- Dois sistemas de log convivendo (`log.Printf` em `main.go`, `http.go`, `usage.go`, `pgx_provider.go`).
-- `pkg/instrumentation/metrics.go` continua vazio.
+- **Perdeu-se multi-veículo** e a precedência coleta→entrega. O Fleet Routing resolve um TSP com solver de VRP.
+- **Duração da rota** não está na saída, embora os dois provedores devolvam e o field mask da Routes API já a peça.
+- `placeId` não é uma forma de waypoint aceita, embora **ambos** os provedores Google a suportem — seria a única forma além de coordenada que os dois entendem.
+- `cargoKind` em `httputils` parece órfão: nenhum DTO usa `CargoKind`. Confirmar e remover.
+- Pesos default hardcoded em `pkg/server/http.go`; `vendorcatalog.StaticSource` com números plausíveis, não medidos; `ENABLE_FAKE_VENDOR` serve rotas inventadas.
+- Dois sistemas de log convivendo; `pkg/instrumentation/metrics.go` vazio; `Engine.ObserveNetworkHops` sem chamador.
 
-**Não verificado:** chamadas reais ao Google (exige ADC, as duas APIs habilitadas e `GOOGLE_CLOUD_PROJECT`), e **subir o binário completo** — `app.env` aponta para os hostnames Docker (`broker-database`, `admin-api`) e `pgx_provider.go` faz `log.Fatalf` se o banco não conectar, o que esbarra no drift do compose registrado abaixo. A verificação manual foi feita via harness HTTP em processo, que exercita o mesmo `registerRoutes`.
+**Não verificado:** chamadas reais ao Google (exige ADC, as duas APIs habilitadas, `GOOGLE_CLOUD_PROJECT`) e **subir o binário completo** (`app.env` aponta para hostnames Docker e `pgx_provider.go` faz `log.Fatalf` sem banco — ver o drift do compose abaixo).
 
-**Próximo passo natural — Redis + Admin API.** O `VendorConfigSource` já é a porta; falta o adaptador:
-1. **Redis ainda não é dependência do broker** — está no compose, não no `go.mod`.
-2. Gravar **payload antes da chave de versão** (`SET vendors:pool` → `SET vendors:version`).
-3. **Polling da versão**, não Pub/Sub (fire-and-forget perde mensagem em reconexão).
-4. **Refresh completo periódico** (~5 min) contra divergência do dual-write.
-5. **Cold start:** `warmUp` via gRPC reusando o canal de `internal/infra/grpc/`.
-6. O refresh **deve preservar `runtimes`** (AD-013).
-
-**Campos que faltam na Admin API** para alimentar `VendorConfig`: `adapter` (AD-022), split `maxSyncWaypoints`/`maxAsyncWaypoints`, `supportsTextualAddress`, `securityCertificates` (N:N), `priceType`+`price`, `sla`. Já existe: `accessMethods`, `supportsAsyncOperations`.
+**Próximo passo natural — Redis + Admin API.** `VendorConfigSource` já é a porta; falta o adaptador (payload antes da chave de versão, polling em vez de Pub/Sub, refresh periódico como rede, `warmUp` via gRPC, e o refresh **preservando `runtimes`**, AD-013). Campos que faltam na Admin API para alimentar `VendorConfig`: `adapter` (AD-022), split `maxSync`/`maxAsyncWaypoints`, `supportsTextualAddress`, `securityCertificates`, `priceType`+`price`, `sla`.
 
 **Ação externa pendente:** atualizar o ERD no DBDiagram (https://dbdocs.io/pietro.developer/RouteBastionDB) e re-exportar `docs/images/ERD.png`.
 
-**Estado atual:** `main` local, **25 commits à frente de `origin/main`** (que está em `1742d23`), não pushada. Perguntar ao usuário antes de qualquer `git push`.
+**Estado atual:** `main` local, **30 commits à frente de `origin/main`** (que está em `1742d23`), não pushada. Perguntar ao usuário antes de qualquer `git push`.
 
 **Branch:** `main`.
 
@@ -109,3 +125,6 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 - **Despacho (`internal/modules/optimization/`):** `Dispatcher` é o único ponto que conhece Engine e `vendor_router` ao mesmo tempo. Para acrescentar um provedor ao caminho real: pôr o `VendorConfig` no `vendorcatalog` (com `Adapter` preenchido) **e** registrar o `VendorClient` em `http.go` — as duas pontas leem a mesma flag do Fake justamente para não divergirem. Um vendor no catálogo sem client registrado não é erro fatal: o Dispatcher o pula e desce o ranking, mas registra a causa.
 - **`OptimizeSyncRequest` embute `shared.OptimizationRequestInput`**, então o JSON continua plano e os vendor clients recebem só o que lhes diz respeito (sem pesos nem restrições de decisão). Campos sem tag `json` em `shared` (ex.: `Shipment.Pickup`/`Delivery`) casam por nome, case-insensitive.
 - **Testar o caminho HTTP completo sem subir o binário:** montar `&Server{...}` direto e chamar `registerRoutes()` com `httptest` — é o que `pkg/server/http_test.go` faz. Registrar só o Fake no Dispatcher mantém o teste offline e ainda exercita o fallback (os dois Google ficam no catálogo sem client e são pulados).
+- **`validator/v10`, três armadilhas que já causaram bug aqui** (AD-027): `required` numa slice rejeita `nil` mas **não** `[]` (use `min=1`); `required` num campo struct **por valor** é no-op (só funciona em ponteiro); e **sem `dive`** a validação não entra nos elementos da slice. Nenhuma das três aparece na leitura da tag — só num teste que as exercite.
+- **Regras struct-level precisam ser registradas.** `httputils.RegisterWaypointValidation` é chamada por `Server.registerCustomValidators()`. Qualquer `Server` montado à mão em teste **tem** que chamá-la, senão a suíte roda contra validação mais fraca que a de produção. Testes fora do pacote `server` registram via `TestMain` (ver `internal/shared/dto_test.go`, que é `package shared_test` para não fechar ciclo com `httputils`).
+- **`shared.Waypoint` é o tipo central do domínio:** exatamente uma de duas formas, com `Coordinates()`/`TextualAddress()`/`IsZero()` como acesso. `RouteRequestInput.Destination()` resolve o "sem end = volta ao start" num lugar só, e `Normalized()` preenche IDs ausentes. Provedores novos devem usar esses acessores em vez de ler os ponteiros direto.
