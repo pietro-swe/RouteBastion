@@ -26,29 +26,8 @@ func (e *Engine) fetchAvailableVendors() []*VendorConfig {
 	return []*VendorConfig{}
 }
 
-func (e *Engine) narrowDownAvailableVendorsByTextualAddressSupport(shouldSupport bool) {
-	// Here, we check the SupportsTextualAddress attr from each Vendor struct and compare with shouldSupport
-}
-
-func (e *Engine) narrowDownAvailableVendorsByWaypointsNumber(operationWaypointsCount int64) {
-	// Here, we check if the operationWaypointsCount is on the interval of being
-	// operationWaypointsCount <= MaxSyncWaypoints, if not, check if SupportsAsync AND operationWaypointsCount <= MaxAsyncWaypoints
-}
-
 // TODO: Features? I don't think they will make the cut in time
-// func (e *Engine) narrowDownAvailableVendorsByAvailableFeatures() {}
-
-func (e *Engine) narrowDownAvailableVendorsByOnlineStatus() {
-	// Here, we check if for IsOffline == false vendors
-}
-
-func (e *Engine) narrowDownAvailableVendorsBySecurityCertificates(necessaryCertificates []SecurityCertificate) {
-	// Here, we check if every necessaryCertificates is in each vendors.SecurityCertificates
-}
-
-func (e *Engine) narrowDownAvailableVendorsBySLA(desiredSLA float64) {
-	// Here, we check each vendor.SLA >= desiredSLA
-}
+// func narrowDownByAvailableFeatures() {}
 
 func (e *Engine) calculateVendorGeneralScores() {
 	// Here, we run calculateVendorLatencyScores, calculateVendorPriceScores and calculateVendorNetworkHopScores
