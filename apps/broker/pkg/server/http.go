@@ -4,6 +4,7 @@ Package server provides an unified interface that represents the application Ser
 package server
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -16,9 +17,12 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/db"
 	grpcinfra "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/grpc"
+	vendorrouter "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/vendor_router"
+	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/vendorcatalog"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/auth"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/health"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/optimization"
+	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/engine"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/env"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/httputils"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/middlewares"
@@ -29,10 +33,11 @@ import (
 type Server struct {
 	Port int
 
-	Trace     trace.Tracer
-	DB        db.DBProvider
-	Validator auth.KeyValidator
-	Usage     auth.UsageRecorder
+	Trace      trace.Tracer
+	DB         db.DBProvider
+	Validator  auth.KeyValidator
+	Usage      auth.UsageRecorder
+	Dispatcher *optimization.Dispatcher
 }
 
 func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer, auth.UsageRecorder) {
@@ -62,12 +67,38 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 
 	usage := auth.NewUsageRecorder(client, 0, 0)
 
+	// defaultWeights is the broker's decision profile when a request does
+	// not carry its own. Price-led, with latency a close second.
+	defaultWeights := engine.Weights{Price: 0.5, Latency: 0.3, NetworkHops: 0.2}
+
+	selectionEngine := engine.NewEngine(
+		vendorcatalog.NewStaticSource(config.EnableFakeVendor),
+		trace,
+	)
+	if err := selectionEngine.Initialize(context.Background()); err != nil {
+		log.Fatalf("could not load the vendor catalogue: %v", err)
+	}
+
+	// The catalogue and the client registry read the same flag, so a vendor
+	// in the pool always has an implementation behind it.
+	vendors := []vendorrouter.VendorClient{
+		vendorrouter.NewTracedVendorClient(
+			vendorrouter.NewGoogleFleetRoutingClient(config.GoogleCloudProject), trace),
+		vendorrouter.NewTracedVendorClient(
+			vendorrouter.NewGoogleRoutesClient(), trace),
+	}
+	if config.EnableFakeVendor {
+		vendors = append(vendors, vendorrouter.NewTracedVendorClient(
+			vendorrouter.NewFakeRouteOptimizer(), trace))
+	}
+
 	newServer := &Server{
-		Port:      port,
-		Trace:     trace,
-		DB:        provider,
-		Validator: validator,
-		Usage:     usage,
+		Port:       port,
+		Trace:      trace,
+		DB:         provider,
+		Validator:  validator,
+		Usage:      usage,
+		Dispatcher: optimization.NewDispatcher(selectionEngine, defaultWeights, vendors...),
 	}
 
 	newServer.registerCustomValidators()
@@ -106,9 +137,9 @@ func (s *Server) registerRoutes() http.Handler {
 		optimizations := v1.Group("/optimizations")
 		optimizations.Use(middlewares.WithValidAPIKey(s.Validator, s.Usage))
 		{
-			optimizations.GET(
+			optimizations.POST(
 				"/sync",
-				optimization.OptimizeSyncHandler(s.Trace),
+				optimization.OptimizeSyncHandler(s.Dispatcher, s.Trace),
 			)
 		}
 	}

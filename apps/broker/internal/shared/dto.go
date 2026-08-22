@@ -19,7 +19,9 @@ type Shipment struct {
 type Vehicle struct {
 	ID    string `json:"id" binding:"required"`
 	Start Point  `json:"start" binding:"required"`
-	End   *Point `json:"end" binding:"required"`
+	// End is optional: with no explicit end the vehicle returns to Start.
+	// Every vendor client already treats nil that way.
+	End *Point `json:"end"`
 }
 
 type RouteStep struct {
