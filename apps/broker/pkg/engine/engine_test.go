@@ -208,3 +208,21 @@ func TestObserveLatencyDoesNotMutateSharedConfig(t *testing.T) {
 		t.Error("expected the engine to hand back the shared config pointer unchanged")
 	}
 }
+
+// A single survivor is the common case after narrowing, and it is exactly
+// when max == min on every criterion. Without the normalization guard this
+// produces NaN scores and the selection silently fails.
+func TestSelectMostSuitableVendorWithASinglePooledVendor(t *testing.T) {
+	config := testConfig("lonely", nil)
+	engine := newTestEngine(t, config)
+	engine.ObserveLatency("lonely", 90)
+	engine.ObserveNetworkHops("lonely", 4)
+
+	got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("expected the only vendor to be selected, got %v", err)
+	}
+	if got.ID != "lonely" {
+		t.Errorf("expected \"lonely\", got %q", got.ID)
+	}
+}
