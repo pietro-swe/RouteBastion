@@ -6,8 +6,11 @@ type SaveCustomerInput struct {
 }
 
 type Point struct {
-	Latitude  float64 `json:"latitude" binding:"required,number"`
-	Longitude float64 `json:"longitude" binding:"required,number"`
+	// The range validators, not `required`: `required` rejects the zero
+	// value, which would refuse every coordinate on the equator or the
+	// Greenwich meridian. These check the value is a real coordinate.
+	Latitude  float64 `json:"latitude" binding:"latitude"`
+	Longitude float64 `json:"longitude" binding:"longitude"`
 }
 
 type Shipment struct {
@@ -17,8 +20,16 @@ type Shipment struct {
 }
 
 type Vehicle struct {
-	ID    string `json:"id" binding:"required"`
-	Start Point  `json:"start" binding:"required"`
+	ID string `json:"id" binding:"required"`
+	// No `required`: on a struct VALUE the tag is a no-op — the validator
+	// never fails it, not even for the zero struct. Keeping it would only
+	// promise a check that does not happen.
+	//
+	// KNOWN GAP: an omitted `start` therefore arrives as (0, 0) and passes,
+	// because the coordinate rules accept it as the legitimate place it is.
+	// Distinguishing "absent" from "Null Island" needs *Point here, which
+	// would ripple into every vendor client.
+	Start Point `json:"start"`
 	// End is optional: with no explicit end the vehicle returns to Start.
 	// Every vendor client already treats nil that way.
 	End *Point `json:"end"`
@@ -31,8 +42,11 @@ type RouteStep struct {
 }
 
 type OptimizationRequestInput struct {
-	Shipments []Shipment `json:"shipments" binding:"required"`
-	Vehicles  []Vehicle  `json:"vehicles" binding:"required"`
+	// `dive` is what makes the rules on Shipment, Vehicle and Point run at
+	// all: without it the validator stops at the slice and never inspects
+	// its elements.
+	Shipments []Shipment `json:"shipments" binding:"required,dive"`
+	Vehicles  []Vehicle  `json:"vehicles" binding:"required,dive"`
 }
 
 type OptimizationRequestOutput struct {

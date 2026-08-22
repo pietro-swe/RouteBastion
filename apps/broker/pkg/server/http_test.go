@@ -139,3 +139,41 @@ func TestRegisterRoutes_OptimizationsRejectAMalformedBody(t *testing.T) {
 		t.Errorf("expected 400 for a body with no vehicles, got %d", rec.Code)
 	}
 }
+
+// Before `dive` was added to the slice tags, the validator stopped at the
+// slice and never inspected its elements — a latitude of 91 inside a
+// shipment sailed straight through to a vendor.
+func TestRegisterRoutes_OptimizationsRejectABadCoordinateInsideAShipment(t *testing.T) {
+	s := newTestServer(t, &fakeValidator{result: auth.Result{Status: auth.Active, CustomerID: "c1", APIKeyID: "k1"}})
+
+	body := strings.Replace(validRequestBody, `"latitude": -23.55`, `"latitude": 91`, 1)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/optimizations/sync", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("RouteBastion-API-Key", validToken)
+
+	rec := httptest.NewRecorder()
+	s.registerRoutes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for a latitude of 91, got %d - body: %s", rec.Code, rec.Body)
+	}
+}
+
+// The equator and the Greenwich meridian are ordinary places.
+func TestRegisterRoutes_OptimizationsAcceptZeroCoordinates(t *testing.T) {
+	s := newTestServer(t, &fakeValidator{result: auth.Result{Status: auth.Active, CustomerID: "c1", APIKeyID: "k1"}})
+
+	body := strings.Replace(validRequestBody, `"latitude": -23.55`, `"latitude": 0`, 1)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/optimizations/sync", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("RouteBastion-API-Key", validToken)
+
+	rec := httptest.NewRecorder()
+	s.registerRoutes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for a coordinate on the equator, got %d - body: %s", rec.Code, rec.Body)
+	}
+}
