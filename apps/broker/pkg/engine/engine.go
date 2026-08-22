@@ -5,12 +5,12 @@ import (
 )
 
 type Engine struct {
-	vendors *concurrency.SafeMap[string, *Vendor]
+	vendors *concurrency.SafeMap[string, *VendorConfig]
 }
 
 func NewEngine() *Engine {
 	return &Engine{
-		vendors: concurrency.NewSafeMap[string, *Vendor](),
+		vendors: concurrency.NewSafeMap[string, *VendorConfig](),
 	}
 }
 
@@ -19,11 +19,11 @@ func (e *Engine) Initialize() {}
 func (e *Engine) SelectMostSuitableVendor() {
 }
 
-func (e *Engine) fetchAvailableVendors() []*Vendor {
+func (e *Engine) fetchAvailableVendors() []*VendorConfig {
 	// Here, we will get the data from a Redis store and
 	// build the Vendors SafeMap
 
-	return []*Vendor{}
+	return []*VendorConfig{}
 }
 
 func (e *Engine) narrowDownAvailableVendorsByTextualAddressSupport(shouldSupport bool) {
