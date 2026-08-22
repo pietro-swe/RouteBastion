@@ -14,6 +14,8 @@ type AppEnvConfig struct {
 
 	GoogleCloudProject string `mapstructure:"GOOGLE_CLOUD_PROJECT"`
 
+	EnableFakeVendor bool `mapstructure:"ENABLE_FAKE_VENDOR"`
+
 	DBUsername string `mapstructure:"DB_USERNAME"`
 	DBPassword string `mapstructure:"DB_PASSWORD"`
 	DBHost     string `mapstructure:"DB_HOST"`
