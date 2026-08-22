@@ -29,16 +29,6 @@ func (e *Engine) fetchAvailableVendors() []*VendorConfig {
 // TODO: Features? I don't think they will make the cut in time
 // func narrowDownByAvailableFeatures() {}
 
-func (e *Engine) calculateVendorGeneralScores() {
-	// Here, we run calculateVendorLatencyScores, calculateVendorPriceScores and calculateVendorNetworkHopScores
-}
-
-func (e *Engine) calculateVendorPriceScores() {}
-
-func (e *Engine) calculateVendorLatencyScores() {}
-
-func (e *Engine) calculateVendorNetworkHopScores() {}
-
 // normalizationEpsilon guards the min-max denominator. Exact equality is
 // not enough: a denormal spread would still produce +Inf.
 const normalizationEpsilon = 1e-9
