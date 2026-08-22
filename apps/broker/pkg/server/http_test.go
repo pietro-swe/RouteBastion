@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	vendorrouter "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/vendor_router"
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/vendorcatalog"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/auth"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/modules/optimization"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/engine"
@@ -39,14 +38,31 @@ func (f *fakeUsageRecorder) Stop(_ context.Context) {}
 
 const validToken = "rb_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-_"
 
-// newTestDispatcher registers ONLY the fake vendor: route tests must never
-// reach Google. The two Google vendors stay in the catalogue, so the
-// dispatcher skips them for want of a client and falls through to the fake
-// — exercising the fallback path for free.
+// fakeOnlyCatalogue keeps the route tests offline and the pool honest: the
+// only vendor in the catalogue is the only vendor with a client, so nothing
+// here can be served by a Google call and nothing is selected that cannot
+// be dispatched.
+type fakeOnlyCatalogue struct{}
+
+func (fakeOnlyCatalogue) FetchVendorConfigs(context.Context) ([]*engine.VendorConfig, error) {
+	return []*engine.VendorConfig{{
+		ID:      "fake",
+		Name:    "Fake Route Optimizer",
+		Adapter: vendorrouter.AdapterFake,
+
+		SupportsTextualAddress: false,
+		MaxSyncWaypoints:       500,
+
+		PriceType: engine.PerRequest,
+		Price:     0,
+		SLA:       99.0,
+	}}, nil
+}
+
 func newTestDispatcher(t *testing.T) *optimization.Dispatcher {
 	t.Helper()
 
-	e := engine.NewEngine(vendorcatalog.NewStaticSource(true), nil)
+	e := engine.NewEngine(fakeOnlyCatalogue{}, nil)
 	if err := e.Initialize(context.Background()); err != nil {
 		t.Fatalf("failed to initialize the engine: %v", err)
 	}
@@ -61,7 +77,7 @@ func newTestDispatcher(t *testing.T) *optimization.Dispatcher {
 func newTestServer(t *testing.T, v auth.KeyValidator) *Server {
 	t.Helper()
 
-	return &Server{
+	server := &Server{
 		Port:       8090,
 		DB:         &fakeDBProvider{},
 		Trace:      noop.NewTracerProvider().Tracer("test"),
@@ -69,18 +85,22 @@ func newTestServer(t *testing.T, v auth.KeyValidator) *Server {
 		Usage:      &fakeUsageRecorder{},
 		Dispatcher: newTestDispatcher(t),
 	}
+
+	// The waypoint rule is struct-level and only exists once registered.
+	// Skipping this would let the route tests pass against weaker
+	// validation than the real server runs.
+	server.registerCustomValidators()
+
+	return server
 }
 
 const validRequestBody = `{
-	"shipments": [{
-		"id": "s1",
-		"Pickup": {"latitude": -23.55, "longitude": -46.63},
-		"Delivery": {"latitude": -23.56, "longitude": -46.65}
-	}],
-	"vehicles": [{
-		"id": "v1",
-		"start": {"latitude": -23.54, "longitude": -46.62}
-	}]
+	"start": {"latitude": -23.54, "longitude": -46.62},
+	"intermediaries": [
+		{"id": "a", "latitude": -23.55, "longitude": -46.63},
+		{"id": "b", "latitude": -23.57, "longitude": -46.64}
+	],
+	"end": {"latitude": -23.60, "longitude": -46.70}
 }`
 
 func optimizationRequest(withKey bool) *http.Request {
@@ -128,7 +148,7 @@ func TestRegisterRoutes_OptimizationsAllowActiveKey(t *testing.T) {
 func TestRegisterRoutes_OptimizationsRejectAMalformedBody(t *testing.T) {
 	s := newTestServer(t, &fakeValidator{result: auth.Result{Status: auth.Active, CustomerID: "c1", APIKeyID: "k1"}})
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/optimizations/sync", strings.NewReader(`{"shipments": []}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/optimizations/sync", strings.NewReader(`{"intermediaries": []}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("RouteBastion-API-Key", validToken)
 
@@ -136,14 +156,13 @@ func TestRegisterRoutes_OptimizationsRejectAMalformedBody(t *testing.T) {
 	s.registerRoutes().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for a body with no vehicles, got %d", rec.Code)
+		t.Errorf("expected 400 for a body with no start and no intermediaries, got %d", rec.Code)
 	}
 }
 
-// Before `dive` was added to the slice tags, the validator stopped at the
-// slice and never inspected its elements — a latitude of 91 inside a
-// shipment sailed straight through to a vendor.
-func TestRegisterRoutes_OptimizationsRejectABadCoordinateInsideAShipment(t *testing.T) {
+// Without `dive` on the slice tag the validator stops at the slice and never
+// inspects its elements, letting a latitude of 91 sail through to a vendor.
+func TestRegisterRoutes_OptimizationsRejectABadCoordinateInsideAnIntermediary(t *testing.T) {
 	s := newTestServer(t, &fakeValidator{result: auth.Result{Status: auth.Active, CustomerID: "c1", APIKeyID: "k1"}})
 
 	body := strings.Replace(validRequestBody, `"latitude": -23.55`, `"latitude": 91`, 1)
@@ -175,5 +194,33 @@ func TestRegisterRoutes_OptimizationsAcceptZeroCoordinates(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected 200 for a coordinate on the equator, got %d - body: %s", rec.Code, rec.Body)
+	}
+}
+
+// AD-026 and AD-023 acting together over the real HTTP path: the broker
+// derives the address requirement, the engine narrows the pool to providers
+// that speak addresses, and — since these tests register only the fake,
+// which does not — the dispatcher exhausts the ranking and reports 400.
+func TestRegisterRoutes_OptimizationsRejectAnAddressWithNoCapableVendor(t *testing.T) {
+	s := newTestServer(t, &fakeValidator{result: auth.Result{Status: auth.Active, CustomerID: "c1", APIKeyID: "k1"}})
+
+	body := strings.Replace(
+		validRequestBody,
+		`{"id": "a", "latitude": -23.55, "longitude": -46.63}`,
+		`{"id": "a", "address": "Av. Paulista, 1000"}`,
+		1,
+	)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/optimizations/sync", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("RouteBastion-API-Key", validToken)
+
+	rec := httptest.NewRecorder()
+	s.registerRoutes().ServeHTTP(rec, req)
+
+	// No vendor in the pool speaks addresses, so the engine's narrowing
+	// empties the funnel before anything is called: 404, not 400.
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("expected 404 when no vendor can serve addresses, got %d - body: %s", rec.Code, rec.Body)
 	}
 }

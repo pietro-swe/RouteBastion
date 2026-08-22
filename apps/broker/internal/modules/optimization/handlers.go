@@ -26,7 +26,7 @@ func OptimizeSyncHandler(
 			return
 		}
 
-		routes, err := dispatcher.OptimizeSync(ctx, req)
+		route, err := dispatcher.OptimizeSync(ctx, req)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
@@ -38,6 +38,6 @@ func OptimizeSyncHandler(
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"routes": routes})
+		c.JSON(http.StatusOK, gin.H{"route": route})
 	}
 }

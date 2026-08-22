@@ -15,7 +15,7 @@ import (
 
 type stubVendor struct {
 	name  string
-	out   []shared.OptimizationRequestOutput
+	out   shared.RouteOutput
 	err   error
 	calls int
 }
@@ -24,8 +24,8 @@ func (s *stubVendor) Name() string { return s.name }
 
 func (s *stubVendor) OptimizeSync(
 	context.Context,
-	shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	s.calls++
 	return s.out, s.err
 }
@@ -65,15 +65,24 @@ func newTestDispatcher(t *testing.T, configs []*engine.VendorConfig, clients ...
 	return NewDispatcher(e, testDefaults(), clients...), e
 }
 
-func twoShipmentRequest() OptimizeSyncRequest {
+func ptr[T any](v T) *T { return &v }
+
+func coord(id string, lat, lng float64) shared.Waypoint {
+	return shared.Waypoint{ID: id, Latitude: ptr(lat), Longitude: ptr(lng)}
+}
+
+func aRoute() shared.RouteOutput {
+	return shared.RouteOutput{
+		Stops:                     []shared.RouteStop{{Position: 0, Waypoint: coord("start", 0, 0)}},
+		TotalDistanceInKilometers: 1,
+	}
+}
+
+func twoStopRequest() OptimizeSyncRequest {
 	return OptimizeSyncRequest{
-		OptimizationRequestInput: shared.OptimizationRequestInput{
-			Shipments: []shared.Shipment{{
-				ID:       "s1",
-				Pickup:   shared.Point{Latitude: 1, Longitude: 1},
-				Delivery: shared.Point{Latitude: 2, Longitude: 2},
-			}},
-			Vehicles: []shared.Vehicle{{ID: "v1", Start: shared.Point{Latitude: 0, Longitude: 0}}},
+		RouteRequestInput: shared.RouteRequestInput{
+			Start:          coord("start", 0, 0),
+			Intermediaries: []shared.Waypoint{coord("a", 1, 1), coord("b", 2, 2)},
 		},
 	}
 }
@@ -84,7 +93,7 @@ func twoShipmentRequest() OptimizeSyncRequest {
 func vendorrouterRefusal() error {
 	_, err := vendorrouter.NewGoogleRoutesClient().OptimizeSync(
 		context.Background(),
-		shared.OptimizationRequestInput{},
+		shared.RouteRequestInput{},
 	)
 	return err
 }
@@ -96,20 +105,20 @@ func vendorrouterFailure() error {
 // --- tests ------------------------------------------------------------
 
 func TestDispatcherRoutesToTheWinningVendor(t *testing.T) {
-	cheap := &stubVendor{name: "cheap", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}}
-	pricey := &stubVendor{name: "pricey", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}}
+	cheap := &stubVendor{name: "cheap", out: aRoute()}
+	pricey := &stubVendor{name: "pricey", out: aRoute()}
 
 	dispatcher, _ := newTestDispatcher(t,
 		[]*engine.VendorConfig{vendorConfig("cheap", 1), vendorConfig("pricey", 90)},
 		cheap, pricey,
 	)
 
-	got, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest())
+	got, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest())
 	if err != nil {
 		t.Fatalf("expected a route, got %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(got))
+	if len(got.Stops) == 0 {
+		t.Fatal("expected the route to carry stops")
 	}
 
 	if cheap.calls != 1 {
@@ -123,14 +132,14 @@ func TestDispatcherRoutesToTheWinningVendor(t *testing.T) {
 // The whole point of ranking rather than picking one.
 func TestDispatcherFallsThroughToTheNextRankedVendorOnARefusal(t *testing.T) {
 	refuser := &stubVendor{name: "cheap", err: vendorrouterRefusal()}
-	backup := &stubVendor{name: "pricey", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}}
+	backup := &stubVendor{name: "pricey", out: aRoute()}
 
 	dispatcher, _ := newTestDispatcher(t,
 		[]*engine.VendorConfig{vendorConfig("cheap", 1), vendorConfig("pricey", 90)},
 		refuser, backup,
 	)
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest()); err != nil {
+	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err != nil {
 		t.Fatalf("expected the backup vendor to serve the request, got %v", err)
 	}
 
@@ -145,14 +154,14 @@ func TestDispatcherFallsThroughToTheNextRankedVendorOnARefusal(t *testing.T) {
 // A network failure may already have been billed. Do not retry elsewhere.
 func TestDispatcherDoesNotFallThroughOnAFailure(t *testing.T) {
 	broken := &stubVendor{name: "cheap", err: vendorrouterFailure()}
-	backup := &stubVendor{name: "pricey", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}}
+	backup := &stubVendor{name: "pricey", out: aRoute()}
 
 	dispatcher, _ := newTestDispatcher(t,
 		[]*engine.VendorConfig{vendorConfig("cheap", 1), vendorConfig("pricey", 90)},
 		broken, backup,
 	)
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest()); err == nil {
+	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err == nil {
 		t.Fatal("expected the failure to be propagated")
 	}
 
@@ -170,7 +179,7 @@ func TestDispatcherReportsWhenEveryVendorRefuses(t *testing.T) {
 		first, second,
 	)
 
-	_, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest())
+	_, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest())
 	if err == nil {
 		t.Fatal("expected an error when nobody can serve the request")
 	}
@@ -185,13 +194,13 @@ func TestDispatcherReportsWhenEveryVendorRefuses(t *testing.T) {
 
 func TestDispatcherPropagatesTheEngineFailureWhenNoVendorSurvives(t *testing.T) {
 	tiny := vendorConfig("tiny", 1)
-	tiny.MaxSyncWaypoints = 1
+	tiny.MaxSyncWaypoints = 1 // the request carries two intermediaries
 	tiny.SupportsAsync = false
 
 	vendor := &stubVendor{name: "tiny"}
 	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{tiny}, vendor)
 
-	_, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest())
+	_, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest())
 	if err == nil {
 		t.Fatal("expected the selection to fail")
 	}
@@ -204,7 +213,7 @@ func TestDispatcherRejectsInvalidWeights(t *testing.T) {
 	vendor := &stubVendor{name: "cheap"}
 	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("cheap", 1)}, vendor)
 
-	req := twoShipmentRequest()
+	req := twoStopRequest()
 	req.Weights = &WeightsPayload{Price: 0.2, Latency: 0.2, NetworkHops: 0.2}
 
 	if _, err := dispatcher.OptimizeSync(context.Background(), req); err == nil {
@@ -215,7 +224,7 @@ func TestDispatcherRejectsInvalidWeights(t *testing.T) {
 func TestDispatcherFailsWhenTheWinningVendorHasNoRegisteredClient(t *testing.T) {
 	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("orphan", 1)})
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest()); err == nil {
+	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err == nil {
 		t.Fatal("expected a selected vendor with no client to be an error, not a silent success")
 	}
 }
@@ -281,10 +290,10 @@ func latencyScoreOf(t *testing.T, e *engine.Engine, vendorID string) engine.Cand
 }
 
 func TestDispatcherFeedsLatencyBackOnSuccess(t *testing.T) {
-	vendor := &stubVendor{name: "cheap", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}}
+	vendor := &stubVendor{name: "cheap", out: aRoute()}
 	dispatcher, e := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("cheap", 1)}, vendor)
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest()); err != nil {
+	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err != nil {
 		t.Fatalf("expected a route, got %v", err)
 	}
 
@@ -304,7 +313,7 @@ func TestDispatcherDoesNotFeedLatencyBackOnFailure(t *testing.T) {
 	vendor := &stubVendor{name: "cheap", err: vendorrouterFailure()}
 	dispatcher, e := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("cheap", 1)}, vendor)
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoShipmentRequest()); err == nil {
+	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err == nil {
 		t.Fatal("expected the failure to be propagated")
 	}
 
@@ -315,4 +324,76 @@ func TestDispatcherDoesNotFeedLatencyBackOnFailure(t *testing.T) {
 	if got.LatencyMs != 0 {
 		t.Errorf("expected no latency sample after a failed call, got %v", got.LatencyMs)
 	}
+}
+
+// AD-026: a request carrying an address can only be served by a provider
+// that speaks them, so the broker sets the requirement itself rather than
+// trusting the caller to have flagged it.
+func TestDispatcherDerivesTheTextualAddressRequirement(t *testing.T) {
+	speaksAddresses := vendorConfig("speaks-addresses", 90)
+	speaksAddresses.SupportsTextualAddress = true
+
+	coordsOnly := vendorConfig("coords-only", 1) // cheaper, would otherwise win
+	coordsOnly.SupportsTextualAddress = false
+
+	wanted := &stubVendor{name: "speaks-addresses", out: aRoute()}
+	unwanted := &stubVendor{name: "coords-only", out: aRoute()}
+
+	dispatcher, _ := newTestDispatcher(t,
+		[]*engine.VendorConfig{speaksAddresses, coordsOnly},
+		wanted, unwanted,
+	)
+
+	req := twoStopRequest()
+	req.Intermediaries[0] = shared.Waypoint{ID: "a", Address: ptr("Av. Paulista, 1000")}
+	if req.RequiresTextualAddress {
+		t.Fatal("the fixture must leave the caller's flag off")
+	}
+
+	if _, err := dispatcher.OptimizeSync(context.Background(), req); err != nil {
+		t.Fatalf("expected the address-capable vendor to serve the request, got %v", err)
+	}
+
+	if wanted.calls != 1 {
+		t.Errorf("expected the address-capable vendor to be called, got %d calls", wanted.calls)
+	}
+	if unwanted.calls != 0 {
+		t.Errorf("expected the cheaper coordinates-only vendor to be filtered out, got %d calls", unwanted.calls)
+	}
+}
+
+// Waypoints reach the provider already labelled, so a response can echo the
+// caller's own ids without the provider knowing they were optional.
+func TestDispatcherNormalizesWaypointIDsBeforeDispatching(t *testing.T) {
+	var seen shared.RouteRequestInput
+
+	vendor := &recordingVendor{stubVendor: stubVendor{name: "cheap", out: aRoute()}, seen: &seen}
+	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("cheap", 1)}, vendor)
+
+	req := twoStopRequest()
+	req.Intermediaries[1].ID = "" // caller omitted this one
+
+	if _, err := dispatcher.OptimizeSync(context.Background(), req); err != nil {
+		t.Fatalf("expected a route, got %v", err)
+	}
+
+	if seen.Intermediaries[0].ID != "a" {
+		t.Errorf("expected the caller's id to survive, got %q", seen.Intermediaries[0].ID)
+	}
+	if seen.Intermediaries[1].ID != "1" {
+		t.Errorf("expected the origin index as a fallback id, got %q", seen.Intermediaries[1].ID)
+	}
+}
+
+type recordingVendor struct {
+	stubVendor
+	seen *shared.RouteRequestInput
+}
+
+func (r *recordingVendor) OptimizeSync(
+	ctx context.Context,
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
+	*r.seen = input
+	return r.stubVendor.OptimizeSync(ctx, input)
 }

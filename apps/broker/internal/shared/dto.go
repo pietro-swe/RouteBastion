@@ -50,9 +50,11 @@ func (w Waypoint) IsZero() bool {
 // With no End the route returns to Start.
 type RouteRequestInput struct {
 	Start Waypoint `json:"start"`
-	// `dive` is what makes the rules on Waypoint run for each element:
-	// without it the validator stops at the slice.
-	Intermediaries []Waypoint `json:"intermediaries" binding:"required,dive"`
+	// `min=1`, not just `required`: on a slice `required` only rejects nil,
+	// so a literal `[]` would sail through. `dive` is what makes the rules
+	// on Waypoint run for each element — without it the validator stops at
+	// the slice and never inspects what is inside.
+	Intermediaries []Waypoint `json:"intermediaries" binding:"required,min=1,dive"`
 	End            *Waypoint  `json:"end"`
 }
 

@@ -41,15 +41,22 @@ func NewDispatcher(
 func (d *Dispatcher) OptimizeSync(
 	ctx context.Context,
 	req OptimizeSyncRequest,
-) ([]shared.OptimizationRequestOutput, error) {
+) (shared.RouteOutput, error) {
+	// Normalize once, so every provider sees waypoints that already carry an
+	// ID and the response echoes the caller's labels without special cases.
+	req.RouteRequestInput = req.RouteRequestInput.Normalized()
+
 	_, trace, err := d.engine.SelectMostSuitableVendor(ctx, engine.SelectVendorInput{
-		WaypointsCount:         countWaypoints(req.OptimizationRequestInput),
-		RequiresTextualAddress: req.RequiresTextualAddress,
+		WaypointsCount: int64(len(req.Intermediaries)),
+		// Derived, with the caller's flag as an override: a request carrying
+		// an address can only be served by a provider that speaks them, and
+		// trusting the flag alone would route it to one that cannot.
+		RequiresTextualAddress: req.RequiresTextualAddress || req.UsesTextualAddress(),
 		MinimumSLA:             req.MinimumSLA,
 		Weights:                req.weights(d.defaultWeights),
 	})
 	if err != nil {
-		return nil, err
+		return shared.RouteOutput{}, err
 	}
 
 	var lastRefusal error
@@ -74,7 +81,7 @@ func (d *Dispatcher) OptimizeSync(
 		}
 
 		start := time.Now()
-		out, err := client.OptimizeSync(ctx, req.OptimizationRequestInput)
+		out, err := client.OptimizeSync(ctx, req.RouteRequestInput)
 
 		if err == nil {
 			// Only successful calls feed the average. A connection refused
@@ -98,14 +105,14 @@ func (d *Dispatcher) OptimizeSync(
 		}
 
 		// A real failure may already have been billed. Do not retry elsewhere.
-		return nil, err
+		return shared.RouteOutput{}, err
 	}
 
 	if lastRefusal != nil {
-		return nil, lastRefusal
+		return shared.RouteOutput{}, lastRefusal
 	}
 
-	return nil, customerrors.NewDomainError(
+	return shared.RouteOutput{}, customerrors.NewDomainError(
 		customerrors.ErrCodeNotFound,
 		"no vendor was able to serve this operation",
 		nil,

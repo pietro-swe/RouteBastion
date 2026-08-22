@@ -21,7 +21,7 @@ type WeightsPayload struct {
 // provider's: how to weigh the decision and which hard constraints the
 // caller requires.
 type OptimizeSyncRequest struct {
-	shared.OptimizationRequestInput
+	shared.RouteRequestInput
 
 	Weights *WeightsPayload `json:"weights"`
 
@@ -39,23 +39,4 @@ func (r OptimizeSyncRequest) weights(defaults engine.Weights) engine.Weights {
 		Latency:     r.Weights.Latency,
 		NetworkHops: r.Weights.NetworkHops,
 	}
-}
-
-// countWaypoints reports how many stops the operation actually implies.
-//
-// A shipment collected and delivered at the same point is ONE stop, not two
-// — counting it twice would filter out providers perfectly able to serve the
-// request. This number is what the engine checks against each vendor's
-// declared waypoint limits.
-func countWaypoints(input shared.OptimizationRequestInput) int64 {
-	var stops int64
-
-	for _, shipment := range input.Shipments {
-		stops++
-		if shipment.Pickup != shipment.Delivery {
-			stops++
-		}
-	}
-
-	return stops
 }

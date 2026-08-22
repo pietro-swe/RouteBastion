@@ -4,49 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/engine"
 )
-
-func TestCountWaypoints(t *testing.T) {
-	here := shared.Point{Latitude: 1, Longitude: 1}
-	there := shared.Point{Latitude: 2, Longitude: 2}
-
-	tests := []struct {
-		name      string
-		shipments []shared.Shipment
-		want      int64
-	}{
-		{"no shipments", nil, 0},
-		{
-			"a shipment with distinct pickup and delivery is two stops",
-			[]shared.Shipment{{ID: "a", Pickup: here, Delivery: there}},
-			2,
-		},
-		{
-			"a shipment collected and delivered in place is one stop",
-			[]shared.Shipment{{ID: "a", Pickup: here, Delivery: here}},
-			1,
-		},
-		{
-			"mixed",
-			[]shared.Shipment{
-				{ID: "a", Pickup: here, Delivery: there},
-				{ID: "b", Pickup: there, Delivery: there},
-			},
-			3,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := countWaypoints(shared.OptimizationRequestInput{Shipments: tt.shipments})
-			if got != tt.want {
-				t.Errorf("expected %d, got %d", tt.want, got)
-			}
-		})
-	}
-}
 
 func TestRequestWeightsFallBackToTheDefaults(t *testing.T) {
 	defaults := engine.Weights{Price: 0.5, Latency: 0.3, NetworkHops: 0.2}

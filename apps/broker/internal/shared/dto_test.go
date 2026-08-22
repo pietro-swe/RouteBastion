@@ -100,12 +100,27 @@ func TestInputRejectsAMissingStart(t *testing.T) {
 	}
 }
 
+// `required` on a slice only rejects nil — a literal `[]` is not nil and
+// sails through. `min=1` is what actually demands an element, so both
+// shapes are pinned here.
 func TestInputRequiresAtLeastOneIntermediary(t *testing.T) {
-	input := validInput()
-	input.Intermediaries = nil
+	tests := []struct {
+		name           string
+		intermediaries []Waypoint
+	}{
+		{"absent", nil},
+		{"present but empty", []Waypoint{}},
+	}
 
-	if err := binding.Validator.ValidateStruct(&input); err == nil {
-		t.Error("expected a request with no intermediaries to be rejected")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := validInput()
+			input.Intermediaries = tt.intermediaries
+
+			if err := binding.Validator.ValidateStruct(&input); err == nil {
+				t.Error("expected a request with no intermediaries to be rejected")
+			}
+		})
 	}
 }
 
