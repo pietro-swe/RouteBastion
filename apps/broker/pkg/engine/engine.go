@@ -60,20 +60,36 @@ func (e *Engine) calculateVendorLatencyScores() {}
 
 func (e *Engine) calculateVendorNetworkHopScores() {}
 
+// normalizationEpsilon guards the min-max denominator. Exact equality is
+// not enough: a denormal spread would still produce +Inf.
+const normalizationEpsilon = 1e-9
+
 /*
- * The less the better
- * Used for values that are considered a cost on the equation (latency, error rate %, price...)
+ * The less the better.
+ * Used for values that are a cost in the equation (latency, price, hops...).
+ *
+ * When every candidate ties on this criterion — which includes the very
+ * common case of a single survivor after narrowing — the criterion cannot
+ * discriminate, so everyone scores 1 and it becomes a constant offset.
  */
-func (e *Engine) normalizeCost(value, min, max float64) float64 {
-	return (max - value) / (max - min)
+func normalizeCost(value, min, max float64) float64 {
+	spread := max - min
+	if spread < normalizationEpsilon {
+		return 1
+	}
+	return (max - value) / spread
 }
 
 /*
- * The more the better
- * Used for values that are considered a benefit on the equation (throughput, uptime, SLA...)
+ * The more the better.
+ * Used for values that are a benefit in the equation (throughput, SLA...).
  */
-func (e *Engine) normalizeBenefit(value, min, max float64) float64 {
-	return (value - min) / (max - min)
+func normalizeBenefit(value, min, max float64) float64 {
+	spread := max - min
+	if spread < normalizationEpsilon {
+		return 1
+	}
+	return (value - min) / spread
 }
 
 func (e *Engine) routeOperationToFinalVendor() {}
