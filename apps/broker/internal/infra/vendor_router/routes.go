@@ -39,6 +39,8 @@ func NewGoogleRoutesClient() *GoogleRoutesClient {
 	return &GoogleRoutesClient{}
 }
 
+func (c *GoogleRoutesClient) Name() string { return routesVendorName }
+
 func (c *GoogleRoutesClient) OptimizeSync(
 	ctx context.Context,
 	input shared.OptimizationRequestInput,

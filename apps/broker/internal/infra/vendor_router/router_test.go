@@ -59,3 +59,26 @@ func TestEveryVendorRefusesAnEmptyOperationWithoutDialling(t *testing.T) {
 		})
 	}
 }
+
+func TestEveryVendorReportsAStableName(t *testing.T) {
+	tests := []struct {
+		vendor VendorClient
+		want   string
+	}{
+		{NewGoogleFleetRoutingClient("p"), "google-fleet-routing"},
+		{NewGoogleRoutesClient(), "google-routes"},
+		{NewFakeRouteOptimizer(), "fake"},
+	}
+
+	seen := make(map[string]bool)
+	for _, tt := range tests {
+		got := tt.vendor.Name()
+		if got != tt.want {
+			t.Errorf("expected %q, got %q", tt.want, got)
+		}
+		if seen[got] {
+			t.Errorf("vendor name %q is not unique", got)
+		}
+		seen[got] = true
+	}
+}

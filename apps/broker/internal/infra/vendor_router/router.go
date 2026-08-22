@@ -18,6 +18,10 @@ import (
 
 // VendorClient is what every route optimization provider implements.
 type VendorClient interface {
+	// Name is the vendor's stable identifier, used to label spans and to
+	// match a VendorConfig to the implementation that serves it.
+	Name() string
+
 	OptimizeSync(
 		ctx context.Context,
 		input shared.OptimizationRequestInput,

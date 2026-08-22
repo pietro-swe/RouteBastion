@@ -24,6 +24,8 @@ func NewGoogleFleetRoutingClient(projectID string) *GoogleFleetRoutingClient {
 	return &GoogleFleetRoutingClient{projectID: projectID}
 }
 
+func (c *GoogleFleetRoutingClient) Name() string { return fleetRoutingVendorName }
+
 func (c *GoogleFleetRoutingClient) OptimizeSync(
 	ctx context.Context,
 	input shared.OptimizationRequestInput,

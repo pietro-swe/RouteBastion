@@ -14,11 +14,15 @@ type stop struct {
 	Point      shared.Point
 }
 
+const fakeVendorName = "fake"
+
 type FakeRouteOptimizer struct{}
 
 func NewFakeRouteOptimizer() *FakeRouteOptimizer {
 	return &FakeRouteOptimizer{}
 }
+
+func (f *FakeRouteOptimizer) Name() string { return fakeVendorName }
 
 func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.OptimizationRequestInput) ([]shared.OptimizationRequestOutput, error) {
 	if len(input.Vehicles) == 0 {
