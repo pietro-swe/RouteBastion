@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -11,12 +12,14 @@ func OptimizeSyncHandler(
 	tracer trace.Tracer,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ctx := c.Request.Context()
+		ctx, span := tracer.Start(c.Request.Context(), "optimization.OptimizeSync")
+		defer span.End()
 
-		// traceCtx, span := tracer.Start(ctx, "optimization.OptimizeSync")
 		_, err := OptimizeSync(ctx)
-		// span.End()
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": err.Error(),
 			})
