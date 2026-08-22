@@ -8,9 +8,8 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	"go.opentelemetry.io/otel/sdk/resource"
-	"go.opentelemetry.io/otel/sdk/trace"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.4.0"
 	otelTrace "go.opentelemetry.io/otel/trace"
 )
@@ -19,15 +18,15 @@ type ctxKey string
 
 const tracerKey ctxKey = "tracer"
 
-func InitTracer(exporter *otlptrace.Exporter) *trace.TracerProvider {
-	tracer := trace.NewTracerProvider(
-		trace.WithBatcher(
+func InitTracer(exporter sdktrace.SpanExporter) *sdktrace.TracerProvider {
+	tracer := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(
 			exporter,
-			trace.WithMaxExportBatchSize(trace.DefaultMaxExportBatchSize),
-			trace.WithBatchTimeout(trace.DefaultScheduleDelay * time.Millisecond),
-			trace.WithMaxExportBatchSize(trace.DefaultMaxExportBatchSize),
+			sdktrace.WithMaxExportBatchSize(sdktrace.DefaultMaxExportBatchSize),
+			sdktrace.WithBatchTimeout(sdktrace.DefaultScheduleDelay*time.Millisecond),
+			sdktrace.WithMaxExportBatchSize(sdktrace.DefaultMaxExportBatchSize),
 		),
-		trace.WithResource(
+		sdktrace.WithResource(
 			resource.NewWithAttributes(
 				semconv.SchemaURL,
 				semconv.ServiceNameKey.String("Broker-API"),
@@ -40,7 +39,6 @@ func InitTracer(exporter *otlptrace.Exporter) *trace.TracerProvider {
 	return tracer
 }
 
-
 func InjectTracer(ctx context.Context, tracer otelTrace.Tracer) context.Context {
 	return context.WithValue(ctx, tracerKey, tracer)
 }
@@ -52,4 +50,3 @@ func ExtractTracer(ctx context.Context) otelTrace.Tracer {
 
 	return otel.Tracer("default")
 }
-
