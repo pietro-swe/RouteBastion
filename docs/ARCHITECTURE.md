@@ -34,6 +34,35 @@ Essa utilização fora do padrão da indústria se dá pela peculiaridade da ope
 - Admin API popula o cache e o mantém atualizado
 - Broker consulta dados do cache ao invés do BD para realizar sua operação
 
+## Motor de seleção de provedores (Engine)
+
+O núcleo do `broker` é a Engine (`apps/broker/pkg/engine/`), responsável por escolher qual provedor de otimização de rotas atende cada requisição. A decisão é tomada em duas etapas.
+
+**1. Narrowing — restrições rígidas.** Filtros que eliminam provedores incompatíveis, sem pontuar nada: status online, suporte a endereço textual, número de waypoints (cabe em modo síncrono, ou assíncrono quando o provedor suporta), certificações de segurança exigidas e SLA mínimo. Cada filtro é uma função pura que recebe candidatos e devolve candidatos — nunca mutam o pool compartilhado, de modo que requisições concorrentes não interferem umas nas outras.
+
+**2. Pontuação — Weighted Sum Model.** Os sobreviventes são pontuados por soma ponderada sobre três critérios (preço, latência e network hops), cada um normalizado por min-max **entre os candidatos daquela requisição**:
+
+```
+score(vendor) = Σ  peso_c × normalizar_c(valor_c)
+                c
+
+normalizar_custo(v)     = (max - v) / (max - min)     # menor é melhor
+normalizar_beneficio(v) = (v - min) / (max - min)     # maior é melhor
+```
+
+Critérios de custo e de benefício usam fórmulas distintas: aplicar a de custo num critério de benefício inverte o ranking. Os pesos são validados como não-negativos e somando 1, o que mantém o score em `[0, 1]` e comparável entre requisições. Vence o maior score; empates são desfeitos pelo menor ID do provedor, para que a seleção seja determinística.
+
+Detalhes e justificativas em `.specs/STATE.md`, AD-013 a AD-017 — em especial o preço efetivo por modelo de cobrança (AD-017), o tratamento de provedor sem telemetria (AD-016) e a guarda contra divisão por zero quando todos os candidatos empatam num critério (AD-014).
+
+### Origem dos dados da Engine
+
+O pool de provedores é dividido por dono do dado:
+
+- **Configuração** (`VendorConfig`): preço, SLA, certificações, limites de waypoints, URLs de acesso. Administrada na `admin-ui`, persistida pela `admin-api` e entregue ao broker via Redis. Imutável depois de publicada.
+- **Telemetria** (`VendorRuntime`): status online, latência e network hops observados. Produzida pelos workers do próprio broker, nunca pela `admin-api`.
+
+Um refresh de configuração precisa **preservar** a telemetria — caso contrário uma edição de preço no painel apagaria as métricas observadas e a Engine voltaria a pontuar sem dados até os workers reamostrarem (AD-013).
+
 ## Diagrama Entidade-Relacionamento
 
 ![Diagrama Entidade-Relacionamento](images/erd/2026-08-17.png)
