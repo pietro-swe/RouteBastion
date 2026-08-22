@@ -1,138 +1,209 @@
-package shared
+package shared_test
 
 import (
 	"testing"
 
 	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
+	. "github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
+	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/httputils"
 )
 
-func inputWith(pickup, delivery, start Point) OptimizationRequestInput {
-	return OptimizationRequestInput{
-		Shipments: []Shipment{{ID: "s1", Pickup: pickup, Delivery: delivery}},
-		Vehicles:  []Vehicle{{ID: "v1", Start: start}},
+// The waypoint rule is struct-level, so it has to be registered before any
+// of these assertions mean anything.
+func TestMain(m *testing.M) {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		httputils.RegisterWaypointValidation(v)
+	}
+	m.Run()
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func coord(lat, lng float64) Waypoint {
+	return Waypoint{Latitude: &lat, Longitude: &lng}
+}
+
+func address(a string) Waypoint {
+	return Waypoint{Address: &a}
+}
+
+func validInput() RouteRequestInput {
+	return RouteRequestInput{
+		Start:          coord(-23.54, -46.62),
+		Intermediaries: []Waypoint{coord(-23.55, -46.63), address("Av. Paulista, 1000")},
 	}
 }
 
-func TestOptimizationInputAcceptsCoordinatesOnTheZeroMeridianAndEquator(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
+func TestWaypointAcceptsEitherFormButNotBoth(t *testing.T) {
+	lat, lng := -23.55, -46.63
+	addr := "Av. Paulista, 1000"
 
 	tests := []struct {
-		name  string
-		point Point
+		name     string
+		waypoint Waypoint
+		valid    bool
 	}{
-		{"equator: latitude is zero", Point{Latitude: 0, Longitude: -46.63}},
-		{"greenwich: longitude is zero", Point{Latitude: 51.47, Longitude: 0}},
-		{"null island: both zero", Point{Latitude: 0, Longitude: 0}},
-		{"ordinary coordinates", saoPaulo},
+		{"coordinates", Waypoint{Latitude: &lat, Longitude: &lng}, true},
+		{"address", Waypoint{Address: &addr}, true},
+		{"both forms at once", Waypoint{Latitude: &lat, Longitude: &lng, Address: &addr}, false},
+		{"neither form", Waypoint{}, false},
+		{"latitude without longitude", Waypoint{Latitude: &lat}, false},
+		{"longitude without latitude", Waypoint{Longitude: &lng}, false},
+		{"empty address", Waypoint{Address: new(string)}, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			input := inputWith(tt.point, saoPaulo, saoPaulo)
+			input := validInput()
+			input.Start = tt.waypoint
 
-			if err := binding.Validator.ValidateStruct(&input); err != nil {
-				t.Errorf("expected a valid coordinate to be accepted, got %v", err)
+			err := binding.Validator.ValidateStruct(&input)
+			if tt.valid && err != nil {
+				t.Errorf("expected the waypoint to be accepted, got %v", err)
+			}
+			if !tt.valid && err == nil {
+				t.Error("expected the waypoint to be rejected")
 			}
 		})
 	}
 }
 
-func TestOptimizationInputRejectsOutOfRangeCoordinates(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
-
-	tests := []struct {
-		name  string
-		point Point
-	}{
-		{"latitude above 90", Point{Latitude: 91, Longitude: 0}},
-		{"latitude below -90", Point{Latitude: -91, Longitude: 0}},
-		{"longitude above 180", Point{Latitude: 0, Longitude: 181}},
-		{"longitude below -180", Point{Latitude: 0, Longitude: -181}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			input := inputWith(tt.point, saoPaulo, saoPaulo)
-
-			if err := binding.Validator.ValidateStruct(&input); err == nil {
-				t.Error("expected an out-of-range coordinate to be rejected")
-			}
-		})
-	}
-}
-
-// Proves the nested rules actually run for elements of the slices, rather
-// than only for top-level fields.
-func TestOptimizationInputValidatesInsideSlices(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
-
-	t.Run("bad coordinate nested in a shipment", func(t *testing.T) {
-		input := inputWith(Point{Latitude: 91, Longitude: 0}, saoPaulo, saoPaulo)
-
-		if err := binding.Validator.ValidateStruct(&input); err == nil {
-			t.Error("expected validation to reach into the shipment slice")
-		}
-	})
-
-	t.Run("missing shipment id", func(t *testing.T) {
-		input := inputWith(saoPaulo, saoPaulo, saoPaulo)
-		input.Shipments[0].ID = ""
-
-		if err := binding.Validator.ValidateStruct(&input); err == nil {
-			t.Error("expected a shipment with no id to be rejected")
-		}
-	})
-}
-
-func TestOptimizationInputRequiresShipmentsAndVehicles(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
-
-	t.Run("no shipments", func(t *testing.T) {
-		input := inputWith(saoPaulo, saoPaulo, saoPaulo)
-		input.Shipments = nil
-
-		if err := binding.Validator.ValidateStruct(&input); err == nil {
-			t.Error("expected an input with no shipments to be rejected")
-		}
-	})
-
-	t.Run("no vehicles", func(t *testing.T) {
-		input := inputWith(saoPaulo, saoPaulo, saoPaulo)
-		input.Vehicles = nil
-
-		if err := binding.Validator.ValidateStruct(&input); err == nil {
-			t.Error("expected an input with no vehicles to be rejected")
-		}
-	})
-}
-
-// Pins a KNOWN GAP so it stays visible.
-//
-// `required` on a struct value is a no-op in this validator — it never
-// fails, not even for the zero struct — so an omitted `start` arrives as
-// (0, 0) and is accepted, since that is a legitimate coordinate. Closing
-// the gap means making Start a *Point, which ripples into every vendor
-// client. If this test ever starts failing, the gap was closed and the test
-// should be inverted rather than deleted.
-func TestVehicleStartCannotDetectAnOmittedStart(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
-	input := inputWith(saoPaulo, saoPaulo, Point{Latitude: 0, Longitude: 0})
+// Zero is the equator and the Greenwich meridian, not a missing value.
+func TestWaypointAcceptsZeroCoordinates(t *testing.T) {
+	input := validInput()
+	input.Start = coord(0, 0)
 
 	if err := binding.Validator.ValidateStruct(&input); err != nil {
-		t.Errorf("known gap changed — a zero Start is now rejected: %v", err)
+		t.Errorf("expected (0, 0) to be a legitimate coordinate, got %v", err)
 	}
 }
 
-// End is optional by design: every vendor client treats nil as "return to
-// where the vehicle started".
-func TestVehicleEndIsOptional(t *testing.T) {
-	saoPaulo := Point{Latitude: -23.55, Longitude: -46.63}
-	input := inputWith(saoPaulo, saoPaulo, saoPaulo)
+func TestWaypointRejectsOutOfRangeCoordinates(t *testing.T) {
+	for _, wp := range []Waypoint{coord(91, 0), coord(-91, 0), coord(0, 181), coord(0, -181)} {
+		input := validInput()
+		input.Start = wp
 
-	if input.Vehicles[0].End != nil {
+		if err := binding.Validator.ValidateStruct(&input); err == nil {
+			t.Errorf("expected %v/%v to be rejected as out of range", *wp.Latitude, *wp.Longitude)
+		}
+	}
+}
+
+// The gap that a value-typed Start could never catch.
+func TestInputRejectsAMissingStart(t *testing.T) {
+	input := validInput()
+	input.Start = Waypoint{}
+
+	if err := binding.Validator.ValidateStruct(&input); err == nil {
+		t.Error("expected a request with no start to be rejected")
+	}
+}
+
+func TestInputRequiresAtLeastOneIntermediary(t *testing.T) {
+	input := validInput()
+	input.Intermediaries = nil
+
+	if err := binding.Validator.ValidateStruct(&input); err == nil {
+		t.Error("expected a request with no intermediaries to be rejected")
+	}
+}
+
+func TestInputValidatesInsideTheIntermediariesSlice(t *testing.T) {
+	input := validInput()
+	input.Intermediaries[1] = Waypoint{} // neither form
+
+	if err := binding.Validator.ValidateStruct(&input); err == nil {
+		t.Error("expected validation to reach into the intermediaries slice")
+	}
+}
+
+func TestEndIsOptional(t *testing.T) {
+	input := validInput()
+
+	if input.End != nil {
 		t.Fatal("expected the fixture to leave End unset")
 	}
 	if err := binding.Validator.ValidateStruct(&input); err != nil {
-		t.Errorf("expected a vehicle with no explicit end to be accepted, got %v", err)
+		t.Errorf("expected a request with no end to be accepted, got %v", err)
+	}
+}
+
+func TestDestinationFallsBackToTheStart(t *testing.T) {
+	input := validInput()
+
+	if got := input.Destination(); *got.Latitude != *input.Start.Latitude {
+		t.Error("expected a route with no end to finish where it started")
+	}
+
+	end := coord(-23.60, -46.70)
+	input.End = &end
+
+	if got := input.Destination(); *got.Latitude != -23.60 {
+		t.Errorf("expected the explicit end, got %v", *got.Latitude)
+	}
+}
+
+func TestUsesTextualAddress(t *testing.T) {
+	end := address("somewhere")
+
+	tests := []struct {
+		name  string
+		input RouteRequestInput
+		want  bool
+	}{
+		{
+			"all coordinates",
+			RouteRequestInput{Start: coord(1, 1), Intermediaries: []Waypoint{coord(2, 2)}},
+			false,
+		},
+		{
+			"an intermediary is an address",
+			RouteRequestInput{Start: coord(1, 1), Intermediaries: []Waypoint{address("somewhere")}},
+			true,
+		},
+		{
+			"the start is an address",
+			RouteRequestInput{Start: address("somewhere"), Intermediaries: []Waypoint{coord(2, 2)}},
+			true,
+		},
+		{
+			"the end is an address",
+			RouteRequestInput{Start: coord(1, 1), Intermediaries: []Waypoint{coord(2, 2)}, End: &end},
+			true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.input.UsesTextualAddress(); got != tt.want {
+				t.Errorf("expected %v, got %v", tt.want, got)
+			}
+		})
+	}
+}
+
+// Every waypoint leaves Normalized() with an ID, so the response can echo
+// the caller's own labels without special-casing the ones they omitted.
+func TestNormalizedFillsMissingIDsWithTheOriginIndex(t *testing.T) {
+	input := RouteRequestInput{
+		Start:          coord(0, 0),
+		Intermediaries: []Waypoint{{ID: "mine", Latitude: ptr(1.0), Longitude: ptr(1.0)}, coord(2, 2)},
+	}
+
+	got := input.Normalized()
+
+	if got.Start.ID != "start" {
+		t.Errorf("expected the start to be labelled \"start\", got %q", got.Start.ID)
+	}
+	if got.Intermediaries[0].ID != "mine" {
+		t.Errorf("expected the caller's id to survive, got %q", got.Intermediaries[0].ID)
+	}
+	if got.Intermediaries[1].ID != "1" {
+		t.Errorf("expected the origin index as a fallback id, got %q", got.Intermediaries[1].ID)
+	}
+
+	if input.Intermediaries[1].ID != "" {
+		t.Error("Normalized must not mutate the caller's input")
 	}
 }
