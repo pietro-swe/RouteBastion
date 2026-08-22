@@ -63,6 +63,32 @@ O pool de provedores é dividido por dono do dado:
 
 Um refresh de configuração precisa **preservar** a telemetria — caso contrário uma edição de preço no painel apagaria as métricas observadas e a Engine voltaria a pontuar sem dados até os workers reamostrarem (AD-013).
 
+### Do escolhido ao despacho
+
+Escolher não basta: o provedor eleito ainda pode recusar a operação. O `Dispatcher` (`apps/broker/internal/modules/optimization/`) fecha esse laço.
+
+```
+POST /v1/optimizations/sync
+  → autenticação por API key
+  → Engine seleciona e explica (SelectionTrace)
+  → ranking dos sobreviventes, melhor primeiro
+  → chama o provedor; se ele RECUSAR, desce para o próximo
+  → mede a duração e realimenta a Engine
+```
+
+Duas regras governam o laço, e a distinção entre elas é deliberada:
+
+- **Recusa desce o ranking.** Uma recusa é determinística para aquele par provedor+operação — o segundo colocado tem chance real de aceitar, e o ranking já foi calculado. Aproveitá-lo é o que dá sentido a existir um corretor.
+- **Falha de rede não desce.** A chamada pode já ter sido cobrada; retentar em outro provedor sem idempotência é arriscado. O erro sobe.
+
+A latência medida em cada chamada **bem-sucedida** volta para a Engine e entra na média móvel do provedor — é o que faz o broker aprender. Chamadas que falharam ficam de fora de propósito: uma conexão recusada volta em cerca de um milissegundo, e deixar isso entrar na média faria um provedor quebrado parecer o mais rápido do pool e atrair todo o tráfego (`.specs/STATE.md`, AD-023 e AD-024).
+
+### De onde vem o catálogo hoje
+
+O pool ainda não vem do Redis: `internal/infra/vendorcatalog` serve um catálogo escrito à mão, com o mesmo formato que a Admin API vai publicar. Trocá-lo pelo adaptador Redis é uma mudança de construtor no ponto de fiação.
+
+A variável `ENABLE_FAKE_VENDOR` acrescenta ao pool um otimizador em processo, que devolve rotas inventadas. Serve para exercitar o fluxo completo sem credenciais Google — e não para mais nada.
+
 ## Provedores
 
 Cada provedor de otimização de rotas é uma implementação de `VendorClient`, em `apps/broker/internal/infra/vendor_router/`. O pacote concentra as duas responsabilidades de falar com um provedor: a **conexão** (gRPC/HTTP) e a **tradução** entre as estruturas internas do RouteBastion e as do provedor. As duas ficam separadas dentro de cada implementação — `OptimizeSync` disca e chama; as funções `build*Request`/`map*Response` são puras e testáveis sem rede.
@@ -85,9 +111,11 @@ O broker é instrumentado com **OpenTelemetry**. Uma requisição produz uma ár
 
 ```
 optimization.OptimizeSync              (span raiz, por requisição)
-└── engine.SelectMostSuitableVendor    (a decisão, com o funil em eventos)
-    └── vendor.<nome>.OptimizeSync     (a chamada ao provedor escolhido)
+├── engine.SelectMostSuitableVendor    (a decisão, com o funil em eventos)
+└── vendor.<nome>.OptimizeSync         (a chamada ao provedor escolhido)
 ```
+
+Quando um provedor recusa e o despacho desce o ranking, aparece um span `vendor.*` por tentativa — o de quem recusou traz `vendor.outcome=unsupported` e **não** está marcado como erro.
 
 **Onde os spans saem** depende de `OTEL_ENDPOINT`:
 
