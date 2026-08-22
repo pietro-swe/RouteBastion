@@ -35,3 +35,16 @@ func (s *SafeMap[K, V]) Snapshot() []V {
 	}
 	return items
 }
+
+// Values returns a snapshot of every value currently in the map.
+// The returned slice is owned by the caller and safe to mutate.
+func (s *SafeMap[K, V]) Values() []V {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	values := make([]V, 0, len(s.m))
+	for _, value := range s.m {
+		values = append(values, value)
+	}
+	return values
+}

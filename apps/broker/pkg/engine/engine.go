@@ -5,11 +5,13 @@ import (
 )
 
 type Engine struct {
-	Vendors concurrency.SafeMap[string, *Vendor]
+	vendors *concurrency.SafeMap[string, *Vendor]
 }
 
 func NewEngine() *Engine {
-	return &Engine{}
+	return &Engine{
+		vendors: concurrency.NewSafeMap[string, *Vendor](),
+	}
 }
 
 func (e *Engine) Initialize() {}
