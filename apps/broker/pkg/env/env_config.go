@@ -12,6 +12,8 @@ type AppEnvConfig struct {
 	AdminAPIGRPCAddr  string `mapstructure:"ADMIN_API_GRPC_ADDR"`
 	ValidateTimeoutMs int    `mapstructure:"VALIDATE_TIMEOUT_MS"`
 
+	GoogleCloudProject string `mapstructure:"GOOGLE_CLOUD_PROJECT"`
+
 	DBUsername string `mapstructure:"DB_USERNAME"`
 	DBPassword string `mapstructure:"DB_PASSWORD"`
 	DBHost     string `mapstructure:"DB_HOST"`
