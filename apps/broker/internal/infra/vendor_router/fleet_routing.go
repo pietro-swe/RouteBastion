@@ -26,67 +26,65 @@ func (c *GoogleFleetRoutingClient) Name() string { return AdapterGoogleFleetRout
 
 func (c *GoogleFleetRoutingClient) OptimizeSync(
 	ctx context.Context,
-	input shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	req, err := buildOptimizeToursRequest(c.projectID, input)
 	if err != nil {
-		return nil, err
+		return shared.RouteOutput{}, err
 	}
 
 	client, err := routeoptimization.NewClient(ctx)
 	if err != nil {
-		return nil, newVendorCallError(AdapterGoogleFleetRouting, err)
+		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleFleetRouting, err)
 	}
 	defer client.Close()
 
 	result, err := client.OptimizeTours(ctx, req)
 	if err != nil {
-		return nil, newVendorCallError(AdapterGoogleFleetRouting, err)
+		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleFleetRouting, err)
 	}
 
 	return mapOptimizeToursResponse(result, input)
 }
 
-// buildOptimizeToursRequest is pure: no network, so the translation is
-// testable on its own.
+// buildOptimizeToursRequest is pure, and is where this vendor declares what
+// it will not do.
+//
+// The model is synthesized: one vehicle running from Start to the
+// destination, and each intermediary expressed as a shipment with a single
+// pickup and no delivery — which is how the Route Optimization API says
+// "visit this place".
 func buildOptimizeToursRequest(
 	projectID string,
-	input shared.OptimizationRequestInput,
+	input shared.RouteRequestInput,
 ) (*rpb.OptimizeToursRequest, error) {
-	if len(input.Vehicles) == 0 {
-		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "at least one vehicle is required")
+	if input.Start.IsZero() {
+		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "a start waypoint is required")
 	}
-	if len(input.Shipments) == 0 {
-		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "at least one shipment is required")
+	if len(input.Intermediaries) == 0 {
+		return nil, newUnsupportedOperationError(AdapterGoogleFleetRouting, "at least one intermediary is required")
+	}
+
+	// The Route Optimization API takes coordinates or place IDs only — it
+	// has no free-form address form at all. Refusing is better than
+	// dropping the address and routing to the wrong place.
+	if input.UsesTextualAddress() {
+		return nil, newUnsupportedOperationError(
+			AdapterGoogleFleetRouting,
+			"textual addresses are not supported; every waypoint must be a coordinate",
+		)
 	}
 
 	// Length 0 with capacity reserved. `make([]T, n)` followed by append
 	// would prepend n nil entries, which the API rejects.
-	shipments := make([]*rpb.Shipment, 0, len(input.Shipments))
-	for _, shipment := range input.Shipments {
+	shipments := make([]*rpb.Shipment, 0, len(input.Intermediaries))
+	for _, waypoint := range input.Intermediaries {
 		shipments = append(shipments, &rpb.Shipment{
-			Label:       shipment.ID,
-			DisplayName: shipment.ID,
+			Label:       waypoint.ID,
+			DisplayName: waypoint.ID,
 			Pickups: []*rpb.Shipment_VisitRequest{{
-				ArrivalLocation: toLatLng(shipment.Pickup),
+				ArrivalLocation: toLatLng(waypoint),
 			}},
-			Deliveries: []*rpb.Shipment_VisitRequest{{
-				ArrivalLocation: toLatLng(shipment.Delivery),
-			}},
-		})
-	}
-
-	vehicles := make([]*rpb.Vehicle, 0, len(input.Vehicles))
-	for _, vehicle := range input.Vehicles {
-		var endLocation *latlng.LatLng
-		if vehicle.End != nil {
-			endLocation = toLatLng(*vehicle.End)
-		}
-
-		vehicles = append(vehicles, &rpb.Vehicle{
-			Label:         vehicle.ID,
-			StartLocation: toLatLng(vehicle.Start),
-			EndLocation:   endLocation,
 		})
 	}
 
@@ -94,72 +92,59 @@ func buildOptimizeToursRequest(
 		Parent: "projects/" + projectID,
 		Model: &rpb.ShipmentModel{
 			Shipments: shipments,
-			Vehicles:  vehicles,
+			Vehicles: []*rpb.Vehicle{{
+				Label:         "route",
+				StartLocation: toLatLng(input.Start),
+				EndLocation:   toLatLng(input.Destination()),
+			}},
 		},
 	}, nil
 }
 
-func toLatLng(point shared.Point) *latlng.LatLng {
-	return &latlng.LatLng{Latitude: point.Latitude, Longitude: point.Longitude}
+func toLatLng(waypoint shared.Waypoint) *latlng.LatLng {
+	latitude, longitude, _ := waypoint.Coordinates()
+	return &latlng.LatLng{Latitude: latitude, Longitude: longitude}
 }
 
-// mapOptimizeToursResponse is pure. Visit locations are read back from the
-// original request rather than from the response, since the response
-// identifies stops by index only.
+// mapOptimizeToursResponse is pure. Visits identify stops by index into the
+// shipments we sent, so the order is reconstructed from the original input;
+// Start opens the list and the destination closes it.
 func mapOptimizeToursResponse(
 	resp *rpb.OptimizeToursResponse,
-	input shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
-	if resp == nil {
-		return nil, newVendorCallError(AdapterGoogleFleetRouting, errors.New("empty response"))
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
+	if resp == nil || len(resp.Routes) == 0 {
+		return shared.RouteOutput{}, newVendorCallError(
+			AdapterGoogleFleetRouting, errors.New("response carried no route"))
 	}
 
-	results := make([]shared.OptimizationRequestOutput, 0, len(resp.Routes))
+	route := resp.Routes[0]
 
-	for _, route := range resp.Routes {
-		vehicleID := ""
-		if index := int(route.VehicleIndex); index >= 0 && index < len(input.Vehicles) {
-			vehicleID = input.Vehicles[index].ID
+	stops := make([]shared.RouteStop, 0, len(route.Visits)+2)
+	stops = append(stops, shared.RouteStop{Position: 0, Waypoint: input.Start})
+
+	for _, visit := range route.Visits {
+		index := int(visit.ShipmentIndex)
+		if index < 0 || index >= len(input.Intermediaries) {
+			return shared.RouteOutput{}, newVendorCallError(
+				AdapterGoogleFleetRouting,
+				errors.New("response referenced an unknown shipment index"),
+			)
 		}
 
-		steps := make([]shared.RouteStep, 0, len(route.Visits))
-		for _, visit := range route.Visits {
-			index := int(visit.ShipmentIndex)
-			if index < 0 || index >= len(input.Shipments) {
-				return nil, newVendorCallError(
-					AdapterGoogleFleetRouting,
-					errors.New("response referenced an unknown shipment index"),
-				)
-			}
-
-			shipment := input.Shipments[index]
-
-			kind := shared.Delivery
-			location := shipment.Delivery
-			if visit.IsPickup {
-				kind = shared.Pickup
-				location = shipment.Pickup
-			}
-
-			steps = append(steps, shared.RouteStep{
-				ShipmentID: shipment.ID,
-				Kind:       kind,
-				Location:   location,
-			})
-		}
-
-		// Metrics is optional in the response.
-		distanceKm := 0.0
-		if route.Metrics != nil {
-			distanceKm = route.Metrics.TravelDistanceMeters / 1000.0
-		}
-
-		results = append(results, shared.OptimizationRequestOutput{
-			VehicleID:                 vehicleID,
-			Steps:                     steps,
-			TotalDistanceInKilometers: distanceKm,
+		stops = append(stops, shared.RouteStop{
+			Position: len(stops),
+			Waypoint: input.Intermediaries[index],
 		})
 	}
 
-	return results, nil
+	stops = append(stops, shared.RouteStop{Position: len(stops), Waypoint: input.Destination()})
+
+	// Metrics is optional in the response.
+	distanceKm := 0.0
+	if route.Metrics != nil {
+		distanceKm = route.Metrics.TravelDistanceMeters / 1000.0
+	}
+
+	return shared.RouteOutput{Stops: stops, TotalDistanceInKilometers: distanceKm}, nil
 }

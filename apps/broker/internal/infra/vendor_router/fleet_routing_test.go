@@ -9,7 +9,7 @@ import (
 )
 
 func TestBuildOptimizeToursRequestUsesTheConfiguredProject(t *testing.T) {
-	req, err := buildOptimizeToursRequest("my-project", twoShipmentInput())
+	req, err := buildOptimizeToursRequest("my-project", twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a request, got %v", err)
 	}
@@ -18,12 +18,26 @@ func TestBuildOptimizeToursRequestUsesTheConfiguredProject(t *testing.T) {
 	}
 }
 
-// Pins the make+append bug: the request used to carry a leading nil
-// Shipment and Vehicle, which the API rejects.
-func TestBuildOptimizeToursRequestHasNoNilEntries(t *testing.T) {
-	req, err := buildOptimizeToursRequest("p", twoShipmentInput())
+// The single route is synthesized as one vehicle and one pure-visit shipment
+// per intermediary. Pins the make+append bug too: no nil entries.
+func TestBuildOptimizeToursRequestSynthesizesASingleVehicleTour(t *testing.T) {
+	req, err := buildOptimizeToursRequest("p", twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a request, got %v", err)
+	}
+
+	if len(req.Model.Vehicles) != 1 {
+		t.Fatalf("expected exactly 1 vehicle, got %d", len(req.Model.Vehicles))
+	}
+	vehicle := req.Model.Vehicles[0]
+	if vehicle == nil {
+		t.Fatal("vehicle 0 is nil")
+	}
+	if vehicle.StartLocation.Latitude != -23.54 {
+		t.Errorf("expected the vehicle to depart from the start, got %v", vehicle.StartLocation.Latitude)
+	}
+	if vehicle.EndLocation.Latitude != -23.60 {
+		t.Errorf("expected the vehicle to finish at the end, got %v", vehicle.EndLocation.Latitude)
 	}
 
 	if len(req.Model.Shipments) != 2 {
@@ -34,39 +48,55 @@ func TestBuildOptimizeToursRequestHasNoNilEntries(t *testing.T) {
 			t.Fatalf("shipment %d is nil", i)
 		}
 		if len(shipment.Pickups) != 1 || shipment.Pickups[0] == nil {
-			t.Errorf("shipment %d has a malformed pickup list", i)
+			t.Errorf("shipment %d should carry exactly one pickup", i)
 		}
-		if len(shipment.Deliveries) != 1 || shipment.Deliveries[0] == nil {
-			t.Errorf("shipment %d has a malformed delivery list", i)
+		// A pure visit: somewhere to go, with nothing to drop off.
+		if len(shipment.Deliveries) != 0 {
+			t.Errorf("shipment %d should carry no delivery, got %d", i, len(shipment.Deliveries))
 		}
-	}
-
-	if len(req.Model.Vehicles) != 1 {
-		t.Fatalf("expected 1 vehicle, got %d", len(req.Model.Vehicles))
-	}
-	if req.Model.Vehicles[0] == nil {
-		t.Fatal("vehicle 0 is nil")
 	}
 }
 
-func TestBuildOptimizeToursRequestRejectsEmptyInput(t *testing.T) {
-	if _, err := buildOptimizeToursRequest("p", shared.OptimizationRequestInput{}); err == nil {
-		t.Error("expected an error for an input with no shipments and no vehicles")
+func TestBuildOptimizeToursRequestRefusesWhatItCannotServe(t *testing.T) {
+	withAddress := twoStopRoute()
+	withAddress.Intermediaries[0] = address("a", "Av. Paulista, 1000")
+
+	noIntermediaries := twoStopRoute()
+	noIntermediaries.Intermediaries = nil
+
+	tests := []struct {
+		name  string
+		input shared.RouteRequestInput
+	}{
+		// The Route Optimization API has no free-form address form at all.
+		{"a textual address", withAddress},
+		{"no intermediaries", noIntermediaries},
+		{"nothing at all", shared.RouteRequestInput{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := buildOptimizeToursRequest("p", tt.input)
+			if err == nil {
+				t.Fatal("expected the vendor to refuse this operation")
+			}
+			if !IsUnsupportedOperation(err) {
+				t.Errorf("expected an unsupported-operation error, got %v", err)
+			}
+		})
 	}
 }
 
-// Pins the copy-paste bug: the delivery longitude used to be read from
-// Delivery.Latitude, putting every delivery step on the wrong meridian.
-func TestMapOptimizeToursResponseUsesDeliveryLongitude(t *testing.T) {
-	input := twoShipmentInput()
+func TestMapOptimizeToursResponseFollowsTheVisitOrder(t *testing.T) {
+	input := twoStopRoute()
 	resp := &rpb.OptimizeToursResponse{
 		Routes: []*rpb.ShipmentRoute{{
 			VehicleIndex: 0,
 			Visits: []*rpb.ShipmentRoute_Visit{
+				{ShipmentIndex: 1, IsPickup: true},
 				{ShipmentIndex: 0, IsPickup: true},
-				{ShipmentIndex: 0, IsPickup: false},
 			},
-			Metrics: &rpb.AggregatedMetrics{TravelDistanceMeters: 12000},
+			Metrics: &rpb.AggregatedMetrics{TravelDistanceMeters: 12500},
 		}},
 	}
 
@@ -75,30 +105,19 @@ func TestMapOptimizeToursResponseUsesDeliveryLongitude(t *testing.T) {
 		t.Fatalf("expected a mapping, got %v", err)
 	}
 
-	delivery := got[0].Steps[1]
-	want := input.Shipments[0].Delivery
-	if delivery.Location.Longitude != want.Longitude {
-		t.Errorf("expected longitude %v, got %v", want.Longitude, delivery.Location.Longitude)
+	if len(got.Stops) != 4 {
+		t.Fatalf("expected start + 2 intermediaries + end, got %d stops", len(got.Stops))
 	}
-	if delivery.Location.Latitude != want.Latitude {
-		t.Errorf("expected latitude %v, got %v", want.Latitude, delivery.Location.Latitude)
+	if got.Stops[0].Waypoint.ID != "start" || got.Stops[3].Waypoint.ID != "end" {
+		t.Errorf("expected the route to be bracketed by start and end")
 	}
-}
-
-func TestMapOptimizeToursResponseConvertsMetersToKilometers(t *testing.T) {
-	resp := &rpb.OptimizeToursResponse{
-		Routes: []*rpb.ShipmentRoute{{
-			VehicleIndex: 0,
-			Metrics:      &rpb.AggregatedMetrics{TravelDistanceMeters: 12500},
-		}},
+	if got.Stops[1].Waypoint.ID != "near" || got.Stops[2].Waypoint.ID != "far" {
+		t.Errorf("expected the visit order [near far], got [%s %s]",
+			got.Stops[1].Waypoint.ID, got.Stops[2].Waypoint.ID)
 	}
 
-	got, err := mapOptimizeToursResponse(resp, twoShipmentInput())
-	if err != nil {
-		t.Fatalf("expected a mapping, got %v", err)
-	}
-	if math.Abs(got[0].TotalDistanceInKilometers-12.5) > 1e-9 {
-		t.Errorf("expected 12.5 km, got %v", got[0].TotalDistanceInKilometers)
+	if math.Abs(got.TotalDistanceInKilometers-12.5) > 1e-9 {
+		t.Errorf("expected 12.5 km, got %v", got.TotalDistanceInKilometers)
 	}
 }
 
@@ -108,11 +127,35 @@ func TestMapOptimizeToursResponseToleratesMissingMetrics(t *testing.T) {
 		Routes: []*rpb.ShipmentRoute{{VehicleIndex: 0, Metrics: nil}},
 	}
 
-	got, err := mapOptimizeToursResponse(resp, twoShipmentInput())
+	got, err := mapOptimizeToursResponse(resp, twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a mapping, got %v", err)
 	}
-	if got[0].TotalDistanceInKilometers != 0 {
-		t.Errorf("expected 0 km when metrics are absent, got %v", got[0].TotalDistanceInKilometers)
+	if got.TotalDistanceInKilometers != 0 {
+		t.Errorf("expected 0 km when metrics are absent, got %v", got.TotalDistanceInKilometers)
+	}
+}
+
+func TestMapOptimizeToursResponseRejectsMalformedResponses(t *testing.T) {
+	tests := []struct {
+		name string
+		resp *rpb.OptimizeToursResponse
+	}{
+		{"nil response", nil},
+		{"no routes", &rpb.OptimizeToursResponse{}},
+		{
+			"shipment index out of range",
+			&rpb.OptimizeToursResponse{Routes: []*rpb.ShipmentRoute{{
+				Visits: []*rpb.ShipmentRoute_Visit{{ShipmentIndex: 7}},
+			}}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := mapOptimizeToursResponse(tt.resp, twoStopRoute()); err == nil {
+				t.Error("expected an error")
+			}
+		})
 	}
 }

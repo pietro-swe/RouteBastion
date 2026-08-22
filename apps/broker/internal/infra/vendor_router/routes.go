@@ -7,6 +7,7 @@ import (
 
 	routing "cloud.google.com/go/maps/routing/apiv2"
 	routingpb "cloud.google.com/go/maps/routing/apiv2/routingpb"
+	"google.golang.org/genproto/googleapis/type/latlng"
 	"google.golang.org/grpc/metadata"
 
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
@@ -42,16 +43,16 @@ func (c *GoogleRoutesClient) Name() string { return AdapterGoogleRoutes }
 
 func (c *GoogleRoutesClient) OptimizeSync(
 	ctx context.Context,
-	input shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	req, err := buildComputeRoutesRequest(input)
 	if err != nil {
-		return nil, err
+		return shared.RouteOutput{}, err
 	}
 
 	client, err := routing.NewRoutesClient(ctx)
 	if err != nil {
-		return nil, newVendorCallError(AdapterGoogleRoutes, err)
+		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleRoutes, err)
 	}
 	defer client.Close()
 
@@ -59,7 +60,7 @@ func (c *GoogleRoutesClient) OptimizeSync(
 
 	resp, err := client.ComputeRoutes(ctx, req)
 	if err != nil {
-		return nil, newVendorCallError(AdapterGoogleRoutes, err)
+		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleRoutes, err)
 	}
 
 	return mapComputeRoutesResponse(resp, input)
@@ -68,57 +69,34 @@ func (c *GoogleRoutesClient) OptimizeSync(
 // buildComputeRoutesRequest is pure, and is where this vendor declares what
 // it will not do.
 //
-// ComputeRoutes takes one origin, one destination and a list of
-// intermediates whose order it may rearrange freely. It has no notion of
-// "visit X before Y". So a shipment with distinct pickup and delivery
-// points cannot be expressed: the optimizer would be free to return a
-// route that delivers before collecting. Rather than silently produce
-// that, the vendor refuses the operation.
+// ComputeRoutes is the native shape for this model — one origin, one
+// destination and a list of intermediates whose order it may rearrange —
+// and it speaks both waypoint forms, so the only thing it turns away is a
+// route with more stops than the API accepts.
 func buildComputeRoutesRequest(
-	input shared.OptimizationRequestInput,
+	input shared.RouteRequestInput,
 ) (*routingpb.ComputeRoutesRequest, error) {
-	if len(input.Vehicles) == 0 {
-		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "exactly one vehicle is required")
+	if input.Start.IsZero() {
+		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "a start waypoint is required")
 	}
-	if len(input.Vehicles) > 1 {
+	if len(input.Intermediaries) == 0 {
+		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "at least one intermediary is required")
+	}
+	if len(input.Intermediaries) > routesMaxIntermediates {
 		return nil, newUnsupportedOperationError(
 			AdapterGoogleRoutes,
-			"a single vehicle is supported; this operation has more than one",
-		)
-	}
-	if len(input.Shipments) == 0 {
-		return nil, newUnsupportedOperationError(AdapterGoogleRoutes, "at least one shipment is required")
-	}
-	if len(input.Shipments) > routesMaxIntermediates {
-		return nil, newUnsupportedOperationError(
-			AdapterGoogleRoutes,
-			fmt.Sprintf("at most %d stops are supported, got %d", routesMaxIntermediates, len(input.Shipments)),
+			fmt.Sprintf("at most %d intermediaries are supported, got %d", routesMaxIntermediates, len(input.Intermediaries)),
 		)
 	}
 
-	intermediates := make([]*routingpb.Waypoint, 0, len(input.Shipments))
-	for _, shipment := range input.Shipments {
-		if shipment.Pickup != shipment.Delivery {
-			return nil, newUnsupportedOperationError(
-				AdapterGoogleRoutes,
-				"pickup-before-delivery ordering cannot be guaranteed, "+
-					"so shipments must pick up and deliver at the same place",
-			)
-		}
-		intermediates = append(intermediates, toWaypoint(shipment.Pickup))
-	}
-
-	vehicle := input.Vehicles[0]
-
-	// With no explicit end the vehicle returns to where it started.
-	destination := vehicle.Start
-	if vehicle.End != nil {
-		destination = *vehicle.End
+	intermediates := make([]*routingpb.Waypoint, 0, len(input.Intermediaries))
+	for _, waypoint := range input.Intermediaries {
+		intermediates = append(intermediates, toRoutesWaypoint(waypoint))
 	}
 
 	return &routingpb.ComputeRoutesRequest{
-		Origin:                toWaypoint(vehicle.Start),
-		Destination:           toWaypoint(destination),
+		Origin:                toRoutesWaypoint(input.Start),
+		Destination:           toRoutesWaypoint(input.Destination()),
 		Intermediates:         intermediates,
 		TravelMode:            routingpb.RouteTravelMode_DRIVE,
 		RoutingPreference:     routingpb.RoutingPreference_TRAFFIC_UNAWARE,
@@ -126,22 +104,33 @@ func buildComputeRoutesRequest(
 	}, nil
 }
 
-func toWaypoint(point shared.Point) *routingpb.Waypoint {
+// toRoutesWaypoint carries either form straight through: this provider
+// speaks both.
+func toRoutesWaypoint(waypoint shared.Waypoint) *routingpb.Waypoint {
+	if address, ok := waypoint.TextualAddress(); ok {
+		return &routingpb.Waypoint{
+			LocationType: &routingpb.Waypoint_Address{Address: address},
+		}
+	}
+
+	latitude, longitude, _ := waypoint.Coordinates()
 	return &routingpb.Waypoint{
 		LocationType: &routingpb.Waypoint_Location{
-			Location: &routingpb.Location{LatLng: toLatLng(point)},
+			Location: &routingpb.Location{
+				LatLng: &latlng.LatLng{Latitude: latitude, Longitude: longitude},
+			},
 		},
 	}
 }
 
-// mapComputeRoutesResponse is pure. Because every shipment here is a single
-// stop, each optimized waypoint index maps back to exactly one shipment.
+// mapComputeRoutesResponse is pure. The optimized order covers only the
+// intermediates; Start opens the list and the destination closes it.
 func mapComputeRoutesResponse(
 	resp *routingpb.ComputeRoutesResponse,
-	input shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	if resp == nil || len(resp.Routes) == 0 {
-		return nil, newVendorCallError(AdapterGoogleRoutes, errors.New("response carried no route"))
+		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleRoutes, errors.New("response carried no route"))
 	}
 
 	route := resp.Routes[0]
@@ -150,34 +139,33 @@ func mapComputeRoutesResponse(
 	// is the order to walk.
 	order := route.OptimizedIntermediateWaypointIndex
 	if len(order) == 0 {
-		order = make([]int32, 0, len(input.Shipments))
-		for i := range input.Shipments {
+		order = make([]int32, 0, len(input.Intermediaries))
+		for i := range input.Intermediaries {
 			order = append(order, int32(i))
 		}
 	}
 
-	steps := make([]shared.RouteStep, 0, len(order))
+	stops := make([]shared.RouteStop, 0, len(order)+2)
+	stops = append(stops, shared.RouteStop{Position: 0, Waypoint: input.Start})
+
 	for _, index := range order {
-		if int(index) < 0 || int(index) >= len(input.Shipments) {
-			return nil, newVendorCallError(
+		if int(index) < 0 || int(index) >= len(input.Intermediaries) {
+			return shared.RouteOutput{}, newVendorCallError(
 				AdapterGoogleRoutes,
 				fmt.Errorf("response referenced waypoint %d, which was not sent", index),
 			)
 		}
 
-		shipment := input.Shipments[index]
-		steps = append(steps, shared.RouteStep{
-			ShipmentID: shipment.ID,
-			// Pickup and delivery are the same place here; the stop is
-			// reported as the delivery, which is where the goods end up.
-			Kind:     shared.Delivery,
-			Location: shipment.Delivery,
+		stops = append(stops, shared.RouteStop{
+			Position: len(stops),
+			Waypoint: input.Intermediaries[index],
 		})
 	}
 
-	return []shared.OptimizationRequestOutput{{
-		VehicleID:                 input.Vehicles[0].ID,
-		Steps:                     steps,
+	stops = append(stops, shared.RouteStop{Position: len(stops), Waypoint: input.Destination()})
+
+	return shared.RouteOutput{
+		Stops:                     stops,
 		TotalDistanceInKilometers: float64(route.DistanceMeters) / 1000.0,
-	}}, nil
+	}, nil
 }

@@ -31,15 +31,15 @@ func (c *TracedVendorClient) Name() string { return c.inner.Name() }
 
 func (c *TracedVendorClient) OptimizeSync(
 	ctx context.Context,
-	input shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	ctx, span := c.tracer.Start(ctx, "vendor."+c.inner.Name()+".OptimizeSync")
 	defer span.End()
 
 	span.SetAttributes(
 		attribute.String("vendor.name", c.inner.Name()),
-		attribute.Int("vendor.request.shipments", len(input.Shipments)),
-		attribute.Int("vendor.request.vehicles", len(input.Vehicles)),
+		attribute.Int("vendor.request.intermediaries", len(input.Intermediaries)),
+		attribute.Bool("vendor.request.uses_address", input.UsesTextualAddress()),
 	)
 
 	start := time.Now()
@@ -50,7 +50,7 @@ func (c *TracedVendorClient) OptimizeSync(
 	case err == nil:
 		span.SetAttributes(
 			attribute.String("vendor.outcome", "ok"),
-			attribute.Int("vendor.response.routes", len(out)),
+			attribute.Int("vendor.response.stops", len(out.Stops)),
 		)
 
 	case IsUnsupportedOperation(err):

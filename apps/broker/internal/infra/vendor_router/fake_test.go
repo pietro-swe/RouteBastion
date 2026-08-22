@@ -8,84 +8,112 @@ import (
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 )
 
-func twoShipmentInput() shared.OptimizationRequestInput {
-	return shared.OptimizationRequestInput{
-		Shipments: []shared.Shipment{
-			{
-				ID:       "s1",
-				Pickup:   shared.Point{Latitude: -23.55, Longitude: -46.63},
-				Delivery: shared.Point{Latitude: -23.56, Longitude: -46.65},
-			},
-			{
-				ID:       "s2",
-				Pickup:   shared.Point{Latitude: -23.57, Longitude: -46.64},
-				Delivery: shared.Point{Latitude: -23.58, Longitude: -46.66},
-			},
+func ptr[T any](v T) *T { return &v }
+
+func coord(id string, lat, lng float64) shared.Waypoint {
+	return shared.Waypoint{ID: id, Latitude: ptr(lat), Longitude: ptr(lng)}
+}
+
+func address(id, a string) shared.Waypoint {
+	return shared.Waypoint{ID: id, Address: ptr(a)}
+}
+
+// A route out of São Paulo with two stops and an explicit end.
+func twoStopRoute() shared.RouteRequestInput {
+	end := coord("end", -23.60, -46.70)
+
+	return shared.RouteRequestInput{
+		Start: coord("start", -23.54, -46.62),
+		Intermediaries: []shared.Waypoint{
+			coord("far", -23.58, -46.66),
+			coord("near", -23.55, -46.63),
 		},
-		Vehicles: []shared.Vehicle{
-			{ID: "v1", Start: shared.Point{Latitude: -23.54, Longitude: -46.62}},
-		},
+		End: &end,
 	}
 }
 
-func TestFakeRouteOptimizerReturnsExactlyOneRoute(t *testing.T) {
-	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), twoShipmentInput())
-	if err != nil {
-		t.Fatalf("expected a route, got %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("expected exactly 1 route, got %d", len(got))
-	}
-	if got[0].VehicleID != "v1" {
-		t.Errorf("expected vehicle \"v1\", got %q", got[0].VehicleID)
-	}
-}
-
-// Pins the make+append bug: zero-value stops used to be visited as if they
-// were real, producing phantom steps at (0, 0).
-func TestFakeRouteOptimizerEmitsNoPhantomSteps(t *testing.T) {
-	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), twoShipmentInput())
+func TestFakeRouteOptimizerOpensAtStartAndClosesAtTheDestination(t *testing.T) {
+	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a route, got %v", err)
 	}
 
-	steps := got[0].Steps
-	if len(steps) != 4 { // 2 shipments × (pickup + delivery)
-		t.Fatalf("expected 4 steps, got %d", len(steps))
+	if len(got.Stops) != 4 { // start + 2 intermediaries + end
+		t.Fatalf("expected 4 stops, got %d", len(got.Stops))
 	}
-	for i, step := range steps {
-		if step.ShipmentID == "" {
-			t.Errorf("step %d has an empty shipment ID — phantom stop", i)
+	if got.Stops[0].Waypoint.ID != "start" {
+		t.Errorf("expected the route to open at the start, got %q", got.Stops[0].Waypoint.ID)
+	}
+	if got.Stops[3].Waypoint.ID != "end" {
+		t.Errorf("expected the route to close at the end, got %q", got.Stops[3].Waypoint.ID)
+	}
+
+	for i, stop := range got.Stops {
+		if stop.Position != i {
+			t.Errorf("stop %d reports position %d", i, stop.Position)
 		}
-		if step.Location.Latitude == 0 && step.Location.Longitude == 0 {
-			t.Errorf("step %d sits at (0, 0) — phantom stop", i)
-		}
+	}
+	if got.TotalDistanceInKilometers <= 0 {
+		t.Errorf("expected a positive distance, got %v", got.TotalDistanceInKilometers)
 	}
 }
 
-func TestFakeRouteOptimizerVisitsPickupBeforeDelivery(t *testing.T) {
-	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), twoShipmentInput())
+// Nearest-neighbour: the closer stop is visited first even though it was
+// sent second.
+func TestFakeRouteOptimizerVisitsTheNearestStopFirst(t *testing.T) {
+	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a route, got %v", err)
 	}
 
-	seenPickup := make(map[string]bool)
-	for _, step := range got[0].Steps {
-		if step.Kind == shared.Delivery && !seenPickup[step.ShipmentID] {
-			t.Errorf("delivered %s before picking it up", step.ShipmentID)
-		}
-		if step.Kind == shared.Pickup {
-			seenPickup[step.ShipmentID] = true
-		}
+	if got.Stops[1].Waypoint.ID != "near" {
+		t.Errorf("expected \"near\" to be visited first, got %q", got.Stops[1].Waypoint.ID)
+	}
+	if got.Stops[2].Waypoint.ID != "far" {
+		t.Errorf("expected \"far\" to be visited second, got %q", got.Stops[2].Waypoint.ID)
 	}
 }
 
-func TestFakeRouteOptimizerRejectsMissingVehicles(t *testing.T) {
-	input := twoShipmentInput()
-	input.Vehicles = nil
+func TestFakeRouteOptimizerReturnsToTheStartWithNoEnd(t *testing.T) {
+	input := twoStopRoute()
+	input.End = nil
 
-	if _, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), input); err == nil {
-		t.Error("expected an error when no vehicle is provided")
+	got, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), input)
+	if err != nil {
+		t.Fatalf("expected a route, got %v", err)
+	}
+
+	last := got.Stops[len(got.Stops)-1].Waypoint
+	if last.ID != "start" {
+		t.Errorf("expected the route to return to the start, got %q", last.ID)
+	}
+}
+
+func TestFakeRouteOptimizerRefusesWhatItCannotServe(t *testing.T) {
+	withAddress := twoStopRoute()
+	withAddress.Intermediaries[0] = address("a", "Av. Paulista, 1000")
+
+	noIntermediaries := twoStopRoute()
+	noIntermediaries.Intermediaries = nil
+
+	tests := []struct {
+		name  string
+		input shared.RouteRequestInput
+	}{
+		{"a textual address", withAddress},
+		{"no intermediaries", noIntermediaries},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := NewFakeRouteOptimizer().OptimizeSync(context.Background(), tt.input)
+			if err == nil {
+				t.Fatal("expected the operation to be refused")
+			}
+			if !IsUnsupportedOperation(err) {
+				t.Errorf("expected an unsupported-operation error, got %v", err)
+			}
+		})
 	}
 }
 

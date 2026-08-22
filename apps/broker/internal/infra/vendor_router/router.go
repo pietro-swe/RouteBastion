@@ -32,8 +32,8 @@ type VendorClient interface {
 
 	OptimizeSync(
 		ctx context.Context,
-		input shared.OptimizationRequestInput,
-	) ([]shared.OptimizationRequestOutput, error)
+		input shared.RouteRequestInput,
+	) (shared.RouteOutput, error)
 }
 
 // newUnsupportedOperationError reports that the provider genuinely cannot

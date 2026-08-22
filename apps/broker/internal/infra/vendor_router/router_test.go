@@ -52,7 +52,7 @@ func TestEveryVendorRefusesAnEmptyOperationWithoutDialling(t *testing.T) {
 
 	for name, vendor := range vendors {
 		t.Run(name, func(t *testing.T) {
-			_, err := vendor.OptimizeSync(context.Background(), shared.OptimizationRequestInput{})
+			_, err := vendor.OptimizeSync(context.Background(), shared.RouteRequestInput{})
 			if err == nil {
 				t.Error("expected an empty operation to be refused")
 			}

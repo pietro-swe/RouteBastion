@@ -8,25 +8,8 @@ import (
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 )
 
-// singleStopInput is what the Routes API can actually serve: one vehicle,
-// and shipments whose pickup and delivery are the same place.
-func singleStopInput() shared.OptimizationRequestInput {
-	stopA := shared.Point{Latitude: -23.55, Longitude: -46.63}
-	stopB := shared.Point{Latitude: -23.57, Longitude: -46.64}
-
-	return shared.OptimizationRequestInput{
-		Shipments: []shared.Shipment{
-			{ID: "a", Pickup: stopA, Delivery: stopA},
-			{ID: "b", Pickup: stopB, Delivery: stopB},
-		},
-		Vehicles: []shared.Vehicle{
-			{ID: "v1", Start: shared.Point{Latitude: -23.54, Longitude: -46.62}},
-		},
-	}
-}
-
 func TestBuildComputeRoutesRequestHappyPath(t *testing.T) {
-	input := singleStopInput()
+	input := twoStopRoute()
 
 	req, err := buildComputeRoutesRequest(input)
 	if err != nil {
@@ -40,82 +23,72 @@ func TestBuildComputeRoutesRequestHappyPath(t *testing.T) {
 		t.Fatalf("expected 2 intermediates, got %d", len(req.Intermediates))
 	}
 
-	origin := req.Origin.GetLocation().GetLatLng()
-	if origin.Latitude != input.Vehicles[0].Start.Latitude {
-		t.Errorf("expected origin at the vehicle start, got %v", origin.Latitude)
+	if got := req.Origin.GetLocation().GetLatLng().Latitude; got != -23.54 {
+		t.Errorf("expected the origin at the start, got %v", got)
 	}
-
-	// With no explicit end, the vehicle returns to where it started.
-	destination := req.Destination.GetLocation().GetLatLng()
-	if destination.Latitude != input.Vehicles[0].Start.Latitude {
-		t.Errorf("expected a round trip back to the start, got %v", destination.Latitude)
+	if got := req.Destination.GetLocation().GetLatLng().Latitude; got != -23.60 {
+		t.Errorf("expected the destination at the end, got %v", got)
 	}
 }
 
-func TestBuildComputeRoutesRequestUsesVehicleEndWhenPresent(t *testing.T) {
-	input := singleStopInput()
-	end := shared.Point{Latitude: -23.60, Longitude: -46.70}
-	input.Vehicles[0].End = &end
+func TestBuildComputeRoutesRequestReturnsToTheStartWithNoEnd(t *testing.T) {
+	input := twoStopRoute()
+	input.End = nil
 
 	req, err := buildComputeRoutesRequest(input)
 	if err != nil {
 		t.Fatalf("expected a request, got %v", err)
 	}
 
-	if got := req.Destination.GetLocation().GetLatLng().Latitude; got != end.Latitude {
-		t.Errorf("expected destination at the vehicle end, got %v", got)
+	if got := req.Destination.GetLocation().GetLatLng().Latitude; got != -23.54 {
+		t.Errorf("expected a round trip back to the start, got %v", got)
+	}
+}
+
+// This provider speaks both waypoint forms — it is the only one that does.
+func TestBuildComputeRoutesRequestCarriesTextualAddressesThrough(t *testing.T) {
+	input := twoStopRoute()
+	input.Intermediaries[0] = address("a", "Av. Paulista, 1000")
+
+	req, err := buildComputeRoutesRequest(input)
+	if err != nil {
+		t.Fatalf("expected an address to be accepted, got %v", err)
+	}
+
+	if got := req.Intermediates[0].GetAddress(); got != "Av. Paulista, 1000" {
+		t.Errorf("expected the address to be carried through, got %q", got)
 	}
 }
 
 func TestBuildComputeRoutesRequestRejectsWhatItCannotServe(t *testing.T) {
-	manyStops := func() shared.OptimizationRequestInput {
-		input := singleStopInput()
-		input.Shipments = nil
+	manyStops := func() shared.RouteRequestInput {
+		input := twoStopRoute()
+		input.Intermediaries = nil
 		for i := range routesMaxIntermediates + 1 {
-			point := shared.Point{Latitude: float64(i), Longitude: float64(i)}
-			input.Shipments = append(input.Shipments, shared.Shipment{
-				ID: string(rune('a' + i%26)), Pickup: point, Delivery: point,
-			})
+			input.Intermediaries = append(input.Intermediaries, coord("s", float64(i), float64(i)))
 		}
 		return input
 	}
 
-	twoVehicles := func() shared.OptimizationRequestInput {
-		input := singleStopInput()
-		input.Vehicles = append(input.Vehicles, shared.Vehicle{
-			ID:    "v2",
-			Start: shared.Point{Latitude: -23.50, Longitude: -46.60},
-		})
+	noIntermediaries := func() shared.RouteRequestInput {
+		input := twoStopRoute()
+		input.Intermediaries = nil
 		return input
 	}
 
-	distinctPickupAndDelivery := func() shared.OptimizationRequestInput {
-		input := singleStopInput()
-		input.Shipments[0].Delivery = shared.Point{Latitude: -23.99, Longitude: -46.99}
-		return input
-	}
-
-	noShipments := func() shared.OptimizationRequestInput {
-		input := singleStopInput()
-		input.Shipments = nil
-		return input
-	}
-
-	noVehicles := func() shared.OptimizationRequestInput {
-		input := singleStopInput()
-		input.Vehicles = nil
+	noStart := func() shared.RouteRequestInput {
+		input := twoStopRoute()
+		input.Start = shared.Waypoint{}
 		return input
 	}
 
 	tests := []struct {
 		name  string
-		input shared.OptimizationRequestInput
+		input shared.RouteRequestInput
 	}{
-		{"more than one vehicle", twoVehicles()},
-		{"pickup and delivery at different places", distinctPickupAndDelivery()},
-		{"more intermediates than the API allows", manyStops()},
-		{"no shipments", noShipments()},
-		{"no vehicles", noVehicles()},
+		{"more intermediaries than the API allows", manyStops()},
+		{"no intermediaries", noIntermediaries()},
+		{"no start", noStart()},
 	}
 
 	for _, tt := range tests {
@@ -132,11 +105,11 @@ func TestBuildComputeRoutesRequestRejectsWhatItCannotServe(t *testing.T) {
 }
 
 func TestMapComputeRoutesResponseFollowsTheOptimizedOrder(t *testing.T) {
-	input := singleStopInput()
+	input := twoStopRoute()
 	resp := &routingpb.ComputeRoutesResponse{
 		Routes: []*routingpb.Route{{
 			DistanceMeters:                     8400,
-			OptimizedIntermediateWaypointIndex: []int32{1, 0}, // b before a
+			OptimizedIntermediateWaypointIndex: []int32{1, 0}, // near before far
 		}},
 	}
 
@@ -144,23 +117,21 @@ func TestMapComputeRoutesResponseFollowsTheOptimizedOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected a mapping, got %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(got))
+
+	if len(got.Stops) != 4 {
+		t.Fatalf("expected start + 2 intermediaries + end, got %d stops", len(got.Stops))
 	}
-	if got[0].VehicleID != "v1" {
-		t.Errorf("expected vehicle \"v1\", got %q", got[0].VehicleID)
+	if got.Stops[0].Waypoint.ID != "start" || got.Stops[3].Waypoint.ID != "end" {
+		t.Errorf("expected the route to be bracketed by start and end, got %q..%q",
+			got.Stops[0].Waypoint.ID, got.Stops[3].Waypoint.ID)
+	}
+	if got.Stops[1].Waypoint.ID != "near" || got.Stops[2].Waypoint.ID != "far" {
+		t.Errorf("expected the optimized order [near far], got [%s %s]",
+			got.Stops[1].Waypoint.ID, got.Stops[2].Waypoint.ID)
 	}
 
-	steps := got[0].Steps
-	if len(steps) != 2 {
-		t.Fatalf("expected 2 steps, got %d", len(steps))
-	}
-	if steps[0].ShipmentID != "b" || steps[1].ShipmentID != "a" {
-		t.Errorf("expected the optimized order [b a], got [%s %s]", steps[0].ShipmentID, steps[1].ShipmentID)
-	}
-
-	if math.Abs(got[0].TotalDistanceInKilometers-8.4) > 1e-9 {
-		t.Errorf("expected 8.4 km, got %v", got[0].TotalDistanceInKilometers)
+	if math.Abs(got.TotalDistanceInKilometers-8.4) > 1e-9 {
+		t.Errorf("expected 8.4 km, got %v", got.TotalDistanceInKilometers)
 	}
 }
 
@@ -170,11 +141,11 @@ func TestMapComputeRoutesResponseFallsBackToRequestOrder(t *testing.T) {
 		Routes: []*routingpb.Route{{DistanceMeters: 1000}},
 	}
 
-	got, err := mapComputeRoutesResponse(resp, singleStopInput())
+	got, err := mapComputeRoutesResponse(resp, twoStopRoute())
 	if err != nil {
 		t.Fatalf("expected a mapping, got %v", err)
 	}
-	if got[0].Steps[0].ShipmentID != "a" || got[0].Steps[1].ShipmentID != "b" {
+	if got.Stops[1].Waypoint.ID != "far" || got.Stops[2].Waypoint.ID != "near" {
 		t.Error("expected the request order to be preserved when no optimized order is returned")
 	}
 }
@@ -196,7 +167,7 @@ func TestMapComputeRoutesResponseRejectsMalformedResponses(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := mapComputeRoutesResponse(tt.resp, singleStopInput()); err == nil {
+			if _, err := mapComputeRoutesResponse(tt.resp, twoStopRoute()); err == nil {
 				t.Error("expected an error")
 			}
 		})

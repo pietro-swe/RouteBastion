@@ -2,18 +2,14 @@ package vendorrouter
 
 import (
 	"context"
-	"errors"
 	"math"
 
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 )
 
-type stop struct {
-	ShipmentID string
-	Type       string
-	Point      shared.Point
-}
-
+// FakeRouteOptimizer solves the route in process with a nearest-neighbour
+// walk. It exists so the whole loop can be exercised without Google
+// credentials — the routes it returns are its own invention.
 type FakeRouteOptimizer struct{}
 
 func NewFakeRouteOptimizer() *FakeRouteOptimizer {
@@ -22,99 +18,67 @@ func NewFakeRouteOptimizer() *FakeRouteOptimizer {
 
 func (f *FakeRouteOptimizer) Name() string { return AdapterFake }
 
-func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.OptimizationRequestInput) ([]shared.OptimizationRequestOutput, error) {
-	if len(input.Vehicles) == 0 {
-		return nil, errors.New("no vehicles provided")
+func (f *FakeRouteOptimizer) OptimizeSync(
+	_ context.Context,
+	input shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
+	if len(input.Intermediaries) == 0 {
+		return shared.RouteOutput{}, newUnsupportedOperationError(
+			AdapterFake, "at least one intermediary is required")
 	}
 
-	vehicle := input.Vehicles[0]
-	start := vehicle.Start
-
-	// Flatten pickups and deliveries into stops.
-	// Length 0 with capacity reserved: `make([]stop, n)` followed by append
-	// would prepend n zero-value stops, which the tour would then "visit".
-	stops := make([]stop, 0, len(input.Shipments)*2)
-	for _, s := range input.Shipments {
-		stops = append(stops, stop{
-			ShipmentID: s.ID,
-			Type:       "pickup",
-			Point:      s.Pickup,
-		})
-		stops = append(stops, stop{
-			ShipmentID: s.ID,
-			Type:       "delivery",
-			Point:      s.Delivery,
-		})
+	// There is no geocoder in process, so an address cannot be turned into
+	// a position to measure distances from.
+	if input.UsesTextualAddress() {
+		return shared.RouteOutput{}, newUnsupportedOperationError(
+			AdapterFake, "textual addresses are not supported; every waypoint must be a coordinate")
 	}
 
-	visited := make(map[int]bool)
-	pickupsDone := make(map[string]bool)
-	steps := make([]shared.RouteStep, 0, len(stops)+1)
+	start := input.Start
+	destination := input.Destination()
+
+	stops := make([]shared.RouteStop, 0, len(input.Intermediaries)+2)
+	stops = append(stops, shared.RouteStop{Position: 0, Waypoint: start})
+
+	visited := make([]bool, len(input.Intermediaries))
 	current := start
-	totalDistance := 0.0
+	total := 0.0
 
-	for len(visited) < len(stops) {
-		bestIdx := -1
-		bestDist := math.MaxFloat64
+	for range input.Intermediaries {
+		nearest := -1
+		nearestDistance := math.MaxFloat64
 
-		for i, s := range stops {
+		for i, candidate := range input.Intermediaries {
 			if visited[i] {
 				continue
 			}
-			// Can only visit a delivery if pickup is done
-			if s.Type == "delivery" && !pickupsDone[s.ShipmentID] {
-				continue
-			}
 
-			dist := haversineDistance(current.Latitude, current.Longitude, s.Point.Latitude, s.Point.Longitude)
-			if dist < bestDist {
-				bestDist = dist
-				bestIdx = i
+			if distance := between(current, candidate); distance < nearestDistance {
+				nearest, nearestDistance = i, distance
 			}
 		}
 
-		if bestIdx == -1 {
-			return nil, errors.New("no valid next stop found — constraint deadlock")
-		}
+		visited[nearest] = true
+		total += nearestDistance
+		current = input.Intermediaries[nearest]
 
-		stop := stops[bestIdx]
-		visited[bestIdx] = true
-		if stop.Type == "pickup" {
-			pickupsDone[stop.ShipmentID] = true
-		}
-
-		totalDistance += haversineDistance(current.Latitude, current.Longitude, stop.Point.Latitude, stop.Point.Longitude)
-
-		stepKind := shared.RouteStepKind(stop.Type)
-
-		steps = append(steps, shared.RouteStep{
-			ShipmentID: stop.ShipmentID,
-			Kind:       stepKind,
-			Location:   stop.Point,
-		})
-
-		current = stop.Point
-	}
-
-	// Optionally return to end
-	if vehicle.End != nil {
-		totalDistance += haversineDistance(current.Latitude, current.Longitude, vehicle.End.Latitude, vehicle.End.Longitude)
-		steps = append(steps, shared.RouteStep{
-			ShipmentID: "END",
-			Kind:       "end",
-			Location:   *vehicle.End,
+		stops = append(stops, shared.RouteStop{
+			Position: len(stops),
+			Waypoint: current,
 		})
 	}
 
-	result := make([]shared.OptimizationRequestOutput, 0, 1)
+	total += between(current, destination)
+	stops = append(stops, shared.RouteStop{Position: len(stops), Waypoint: destination})
 
-	result = append(result, shared.OptimizationRequestOutput{
-		VehicleID:                 vehicle.ID,
-		Steps:                     steps,
-		TotalDistanceInKilometers: totalDistance,
-	})
+	return shared.RouteOutput{Stops: stops, TotalDistanceInKilometers: total}, nil
+}
 
-	return result, nil
+func between(from, to shared.Waypoint) float64 {
+	fromLat, fromLng, _ := from.Coordinates()
+	toLat, toLng, _ := to.Coordinates()
+
+	return haversineDistance(fromLat, fromLng, toLat, toLng)
 }
 
 func haversineDistance(lat1, lon1, lat2, lon2 float64) float64 {

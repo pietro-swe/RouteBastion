@@ -13,7 +13,7 @@ import (
 
 type stubVendor struct {
 	name string
-	out  []shared.OptimizationRequestOutput
+	out  shared.RouteOutput
 	err  error
 }
 
@@ -21,8 +21,8 @@ func (s *stubVendor) Name() string { return s.name }
 
 func (s *stubVendor) OptimizeSync(
 	context.Context,
-	shared.OptimizationRequestInput,
-) ([]shared.OptimizationRequestOutput, error) {
+	shared.RouteRequestInput,
+) (shared.RouteOutput, error) {
 	return s.out, s.err
 }
 
@@ -52,11 +52,11 @@ func TestTracedVendorClientRecordsASuccessfulCall(t *testing.T) {
 	recorder, provider := recordingTracer(t)
 
 	vendor := NewTracedVendorClient(
-		&stubVendor{name: "stub", out: []shared.OptimizationRequestOutput{{VehicleID: "v1"}}},
+		&stubVendor{name: "stub", out: shared.RouteOutput{Stops: []shared.RouteStop{{Position: 0}}}},
 		provider.Tracer("test"),
 	)
 
-	if _, err := vendor.OptimizeSync(context.Background(), singleStopInput()); err != nil {
+	if _, err := vendor.OptimizeSync(context.Background(), twoStopRoute()); err != nil {
 		t.Fatalf("expected success, got %v", err)
 	}
 
@@ -87,7 +87,7 @@ func TestTracedVendorClientDoesNotMarkARefusalAsAnError(t *testing.T) {
 		provider.Tracer("test"),
 	)
 
-	if _, err := vendor.OptimizeSync(context.Background(), singleStopInput()); err == nil {
+	if _, err := vendor.OptimizeSync(context.Background(), twoStopRoute()); err == nil {
 		t.Fatal("expected the refusal to be propagated")
 	}
 
@@ -108,7 +108,7 @@ func TestTracedVendorClientMarksARealFailureAsAnError(t *testing.T) {
 		provider.Tracer("test"),
 	)
 
-	if _, err := vendor.OptimizeSync(context.Background(), singleStopInput()); err == nil {
+	if _, err := vendor.OptimizeSync(context.Background(), twoStopRoute()); err == nil {
 		t.Fatal("expected the failure to be propagated")
 	}
 
