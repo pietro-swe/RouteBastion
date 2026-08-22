@@ -79,6 +79,39 @@ Um provedor **recusa explicitamente** o que não sabe modelar, com erro tipado, 
 
 É essa declaração de capacidade que a Engine usa para filtrar candidatos antes de pontuar.
 
+## Observabilidade
+
+O broker é instrumentado com **OpenTelemetry**. Uma requisição produz uma árvore de três níveis:
+
+```
+optimization.OptimizeSync              (span raiz, por requisição)
+└── engine.SelectMostSuitableVendor    (a decisão, com o funil em eventos)
+    └── vendor.<nome>.OptimizeSync     (a chamada ao provedor escolhido)
+```
+
+**Onde os spans saem** depende de `OTEL_ENDPOINT`:
+
+| `OTEL_ENDPOINT` | Destino |
+| --- | --- |
+| vazio (padrão) | Impressos no terminal em JSON. Sem infraestrutura nenhuma — rodar local nunca é silencioso. |
+| `localhost:4318` | Exportados via OTLP para o serviço `jaeger` do compose. UI em http://localhost:16686, serviço `Broker-API`. |
+
+Subir o coletor: `docker compose up jaeger`.
+
+### O funil da decisão
+
+Perguntar "por que a Engine escolheu esse provedor?" — ou pior, "por que ela não escolheu nenhum?" — exige mais do que uma linha de log. `SelectMostSuitableVendor` devolve um **`SelectionTrace`** junto do vendor: quantos candidatos entraram, o que cada filtro de narrowing fez (inclusive os que não eliminaram ninguém), os valores brutos e normalizados de cada critério para cada sobrevivente, e o vencedor.
+
+O trace é devolvido **mesmo quando a seleção falha** — que é exatamente quando ele importa, porque não sobrou vendor nenhum para inspecionar. `EliminatedBy(vendorID)` responde diretamente à pergunta feita na prática: "o provedor X deveria estar disponível, cadê ele?".
+
+O mesmo funil aparece no span como um evento por filtro, legível numa UI de tracing.
+
+### Instrumentação dos provedores
+
+Cada chamada a um provedor é envolvida por `TracedVendorClient`, um decorator — os provedores em si não têm código de observabilidade. O span registra nome do provedor, tamanho da requisição, duração e desfecho.
+
+O desfecho distingue três casos, e a distinção é deliberada: uma **recusa** (`unsupported`) é o provedor funcionando corretamente e declinando algo que ele não sabe modelar, então o span **não** é marcado como erro — marcá-lo geraria alarme falso em qualquer painel. Só uma **falha** real recebe status de erro.
+
 ## Diagrama Entidade-Relacionamento
 
 ![Diagrama Entidade-Relacionamento](images/erd/2026-08-17.png)
