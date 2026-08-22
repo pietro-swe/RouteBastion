@@ -21,7 +21,7 @@ func (f *fakeVendorConfigSource) FetchVendorConfigs(context.Context) ([]*VendorC
 func newTestEngine(t *testing.T, configs ...*VendorConfig) *Engine {
 	t.Helper()
 
-	engine := NewEngine(&fakeVendorConfigSource{configs: configs})
+	engine := NewEngine(&fakeVendorConfigSource{configs: configs}, nil)
 	if err := engine.Initialize(context.Background()); err != nil {
 		t.Fatalf("failed to initialize engine: %v", err)
 	}
@@ -57,7 +57,7 @@ func defaultInput() SelectVendorInput {
 
 func TestInitializePropagatesSourceFailure(t *testing.T) {
 	sourceErr := errors.New("redis unreachable")
-	engine := NewEngine(&fakeVendorConfigSource{err: sourceErr})
+	engine := NewEngine(&fakeVendorConfigSource{err: sourceErr}, nil)
 
 	err := engine.Initialize(context.Background())
 	if err == nil {
@@ -74,7 +74,7 @@ func TestSelectMostSuitableVendorRejectsInvalidWeights(t *testing.T) {
 	input := defaultInput()
 	input.Weights = Weights{Price: 0.2, Latency: 0.2, NetworkHops: 0.2}
 
-	_, err := engine.SelectMostSuitableVendor(context.Background(), input)
+	_, _, err := engine.SelectMostSuitableVendor(context.Background(), input)
 	if !customerrors.IsCode(err, customerrors.ErrCodeInvalidInput) {
 		t.Errorf("expected ErrCodeInvalidInput, got %v", err)
 	}
@@ -89,7 +89,7 @@ func TestSelectMostSuitableVendorReturnsNotFoundWhenAllAreFilteredOut(t *testing
 	input := defaultInput()
 	input.WaypointsCount = 5000
 
-	_, err := engine.SelectMostSuitableVendor(context.Background(), input)
+	_, _, err := engine.SelectMostSuitableVendor(context.Background(), input)
 	if !customerrors.IsCode(err, customerrors.ErrCodeNotFound) {
 		t.Errorf("expected ErrCodeNotFound, got %v", err)
 	}
@@ -102,7 +102,7 @@ func TestSelectMostSuitableVendorReturnsTheOnlySurvivor(t *testing.T) {
 	)
 	engine.SetOfflineStatus("offline-later", true)
 
-	got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+	got, _, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
 	if err != nil {
 		t.Fatalf("expected a selection, got %v", err)
 	}
@@ -121,7 +121,7 @@ func TestSelectMostSuitableVendorPicksTheHighestScore(t *testing.T) {
 	engine.ObserveNetworkHops("expensive-and-slow", 12)
 	engine.ObserveNetworkHops("cheap-and-fast", 3)
 
-	got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+	got, _, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
 	if err != nil {
 		t.Fatalf("expected a selection, got %v", err)
 	}
@@ -139,7 +139,7 @@ func TestSelectMostSuitableVendorBreaksTiesDeterministically(t *testing.T) {
 
 	// Identical configs and no telemetry => a three-way tie every time.
 	for range 20 {
-		got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+		got, _, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
 		if err != nil {
 			t.Fatalf("expected a selection, got %v", err)
 		}
@@ -179,7 +179,7 @@ func TestConcurrentSelectionsDoNotDrainThePool(t *testing.T) {
 				input.WaypointsCount = 5
 			}
 
-			if _, err := engine.SelectMostSuitableVendor(context.Background(), input); err != nil {
+			if _, _, err := engine.SelectMostSuitableVendor(context.Background(), input); err != nil {
 				t.Errorf("selection %d failed: %v", i, err)
 			}
 		}()
@@ -189,7 +189,7 @@ func TestConcurrentSelectionsDoNotDrainThePool(t *testing.T) {
 	// The pool must be intact after 50 selections.
 	input := defaultInput()
 	input.WaypointsCount = 5
-	if _, err := engine.SelectMostSuitableVendor(context.Background(), input); err != nil {
+	if _, _, err := engine.SelectMostSuitableVendor(context.Background(), input); err != nil {
 		t.Errorf("pool was drained by concurrent selections: %v", err)
 	}
 }
@@ -200,7 +200,7 @@ func TestObserveLatencyDoesNotMutateSharedConfig(t *testing.T) {
 
 	engine.ObserveLatency("vendor", 250)
 
-	got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+	got, _, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
 	if err != nil {
 		t.Fatalf("expected a selection, got %v", err)
 	}
@@ -218,7 +218,7 @@ func TestSelectMostSuitableVendorWithASinglePooledVendor(t *testing.T) {
 	engine.ObserveLatency("lonely", 90)
 	engine.ObserveNetworkHops("lonely", 4)
 
-	got, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
+	got, _, err := engine.SelectMostSuitableVendor(context.Background(), defaultInput())
 	if err != nil {
 		t.Fatalf("expected the only vendor to be selected, got %v", err)
 	}
