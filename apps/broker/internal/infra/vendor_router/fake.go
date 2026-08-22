@@ -1,4 +1,4 @@
-package implementations
+package vendorrouter
 
 import (
 	"context"
@@ -22,14 +22,16 @@ func NewFakeRouteOptimizer() *FakeRouteOptimizer {
 
 func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.OptimizationRequestInput) ([]shared.OptimizationRequestOutput, error) {
 	if len(input.Vehicles) == 0 {
-		return make([]shared.OptimizationRequestOutput, 0), errors.New("no vehicles provided")
+		return nil, errors.New("no vehicles provided")
 	}
 
 	vehicle := input.Vehicles[0]
 	start := vehicle.Start
 
-	// Flatten pickups and deliveries into stops
-	stops := make([]stop, len(input.Shipments)*2)
+	// Flatten pickups and deliveries into stops.
+	// Length 0 with capacity reserved: `make([]stop, n)` followed by append
+	// would prepend n zero-value stops, which the tour would then "visit".
+	stops := make([]stop, 0, len(input.Shipments)*2)
 	for _, s := range input.Shipments {
 		stops = append(stops, stop{
 			ShipmentID: s.ID,
@@ -45,7 +47,7 @@ func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.Optimi
 
 	visited := make(map[int]bool)
 	pickupsDone := make(map[string]bool)
-	steps := make([]shared.RouteStep, len(stops))
+	steps := make([]shared.RouteStep, 0, len(stops)+1)
 	current := start
 	totalDistance := 0.0
 
@@ -70,7 +72,7 @@ func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.Optimi
 		}
 
 		if bestIdx == -1 {
-			return make([]shared.OptimizationRequestOutput, 0), errors.New("no valid next stop found — constraint deadlock")
+			return nil, errors.New("no valid next stop found — constraint deadlock")
 		}
 
 		stop := stops[bestIdx]
@@ -102,7 +104,7 @@ func (f *FakeRouteOptimizer) OptimizeSync(_ context.Context, input shared.Optimi
 		})
 	}
 
-	result := make([]shared.OptimizationRequestOutput, 1)
+	result := make([]shared.OptimizationRequestOutput, 0, 1)
 
 	result = append(result, shared.OptimizationRequestOutput{
 		VehicleID:                 vehicle.ID,
