@@ -1,11 +1,10 @@
-import { join } from "node:path";
 import {
 	credentials,
 	loadPackageDefinition,
 	type ServiceError,
 } from "@grpc/grpc-js";
 import { loadSync } from "@grpc/proto-loader";
-import { MicroserviceOptions, Transport } from "@nestjs/microservices";
+import type { MicroserviceOptions } from "@nestjs/microservices";
 import {
 	FastifyAdapter,
 	type NestFastifyApplication,
@@ -16,15 +15,16 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ApiKeyTokenService } from "../src/modules/api-keys/api-key-token";
+import {
+	grpcMicroserviceOptions,
+	KEY_VALIDATION_PROTO_PATH,
+} from "../src/modules/config/grpc";
 import { seedAdminAndLogin } from "./helpers/auth";
 
 process.env.GRPC_URL = "0.0.0.0:50051";
 
 const GRPC_TARGET = "127.0.0.1:50051";
-const PROTO_PATH = join(
-	__dirname,
-	"../src/proto/routebastion/keyvalidation/v1/keyvalidation.proto",
-);
+const PROTO_PATH = KEY_VALIDATION_PROTO_PATH;
 
 // Wire values from routebastion.keyvalidation.v1.KeyStatus.
 const KEY_STATUS_ACTIVE = 1;
@@ -113,14 +113,9 @@ beforeAll(async () => {
 		new FastifyAdapter(),
 	);
 
-	app.connectMicroservice<MicroserviceOptions>({
-		transport: Transport.GRPC,
-		options: {
-			package: "routebastion.keyvalidation.v1",
-			protoPath: PROTO_PATH,
-			url: process.env.GRPC_URL,
-		},
-	});
+	app.connectMicroservice<MicroserviceOptions>(
+		grpcMicroserviceOptions(process.env.GRPC_URL as string),
+	);
 
 	await app.startAllMicroservices();
 	await app.init();
