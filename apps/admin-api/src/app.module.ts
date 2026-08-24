@@ -2,6 +2,7 @@ import { AdminsModule } from "@Modules/admins/admins.module";
 import { ApiKeysModule } from "@Modules/api-keys/api-keys.module";
 import { AuthModule } from "@Modules/auth/auth.module";
 import { CustomersModule } from "@Modules/customers/customers.module";
+import { HealthModule } from "@Modules/health/health.module";
 import { DatabaseModule } from "@Modules/infra/database/database.module";
 import { ZodExceptionFilter } from "@Modules/infra/http/filters/zod-exception.filter";
 import { ProvidersModule } from "@Modules/providers/providers.module";
@@ -24,6 +25,7 @@ import env from "./modules/config/env";
 		CustomersModule,
 		ApiKeysModule,
 		ProvidersModule,
+		HealthModule,
 	],
 	providers: [
 		{

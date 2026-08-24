@@ -33,6 +33,14 @@ const schema = z.object({
 	// healthcheck timeout (5s) so a hung dependency yields a real 503 that
 	// names the culprit, instead of Docker killing the probe with no answer.
 	HEALTH_TIMEOUT_MS: z.coerce.number().default(2000),
+	// Resource ceilings for the health check. Generous on purpose: every
+	// indicator shares one /health, so a tight threshold turns into a 503,
+	// which turns into an unhealthy container, which stops the broker from
+	// starting at all. Calibrate against measured usage, not intuition.
+	HEALTH_HEAP_THRESHOLD_MB: z.coerce.number().default(512),
+	HEALTH_RSS_THRESHOLD_MB: z.coerce.number().default(1024),
+	HEALTH_DISK_PATH: z.string().default("/"),
+	HEALTH_DISK_THRESHOLD_PERCENT: z.coerce.number().min(0).max(1).default(0.95),
 });
 
 const result = schema.safeParse(process.env);

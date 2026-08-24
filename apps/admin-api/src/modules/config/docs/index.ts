@@ -15,6 +15,7 @@ export function init(app: NestFastifyApplication) {
 		.addTag("providers")
 		.addTag("providers-features")
 		.addTag("providers-access-methods")
+		.addTag("health")
 		.build();
 
 	const documentFactory = () => SwaggerModule.createDocument(app, config);
