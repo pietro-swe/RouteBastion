@@ -1,9 +1,11 @@
 name: "RouteBastion_Development"
 
 volumes:
-  cache_data:
-    driver: local
   db_data:
+    driver: local
+  admin_cache_data:
+    driver: local
+  broker_cache_data:
     driver: local
 
 services:
@@ -16,15 +18,26 @@ services:
       context: .
       dockerfile: apps/admin-api/dev.Dockerfile
     depends_on:
-      admin-database:
+      database:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
       admin-cache:
+        condition: service_healthy
+      # The Admin API holds a connection to the broker's cache as well: it
+      # is the side that will publish vendor configuration for the broker's
+      # engine to pick up.
+      broker-cache:
         condition: service_healthy
     ports:
       - 3000:3000
+      - 5000:5000 # gRPC
       - 9229:9229 # Debugger
     volumes:
       - ./apps/admin-api:/app/apps/admin-api
+      # Resolves the src/proto symlink; also lets a .proto edit reach the
+      # running container without an image rebuild.
+      - ./apps/packages/proto:/app/apps/packages/proto
       - /app/node_modules
       - /app/apps/admin-api/node_modules
       - /pnpm-store
@@ -38,8 +51,10 @@ services:
       context: .
       dockerfile: apps/broker/build/dev.Dockerfile
     depends_on:
-      broker-database:
+      database:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
       broker-cache:
         condition: service_healthy
     ports:
@@ -49,12 +64,20 @@ services:
       - ./apps/broker:/app/apps/broker
       - /go/pkg/mod
       - /root/.cache/go-build
+    # air compiles on boot, so the first probe can take a while. Without
+    # this the gateway would come up pointing at a port nobody answers.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   api-gateway:
     image: kong:3.9
     container_name: "api-gateway"
     depends_on:
-      broker-database:
+      broker:
         condition: service_healthy
     environment:
       - "KONG_DATABASE=off"
@@ -75,8 +98,11 @@ services:
       - "8444:8444" # API (Admin) (HTTPS)
 
   #################################
-  #           Databases           #
+  #           Database            #
   #################################
+  # One PostgreSQL instance and one database for both services. The Admin
+  # API owns the control-plane tables and is the only migration source; the
+  # broker reads from the same database and will get its own tables later.
   database:
     image: dhi.io/postgres:18.1-alpine3.22-dev
     container_name: "database"
@@ -96,9 +122,33 @@ services:
     volumes:
       - "db_data:/var/lib/postgresql/data"
 
-  cache:
+  # Applies the Drizzle migrations, then exits. Both apps wait for it to
+  # succeed, so `docker compose up` reaches a schema that matches the code.
+  migrations:
+    container_name: "migrations"
+    build:
+      context: .
+      dockerfile: apps/admin-api/dev.Dockerfile
+    command: ["pnpm", "exec", "drizzle-kit", "migrate"]
+    restart: "no"
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - ./apps/admin-api:/app/apps/admin-api
+      - /app/node_modules
+      - /app/apps/admin-api/node_modules
+      - /pnpm-store
+
+  #################################
+  #            Caches             #
+  #################################
+  # One cache per service. They are separate so that neither can evict or
+  # flush the other's keys, and so the broker's cache can be scaled or
+  # tuned independently of the Admin API's sessions and rate limits.
+  admin-cache:
     image: redis:7.4.2
-    container_name: "cache"
+    container_name: "admin-cache"
     ports:
       - 6379:6379
     healthcheck:
@@ -108,13 +158,27 @@ services:
       retries: 3
       start_period: 15s
     volumes:
-      - "cache_data:/data"
+      - "admin_cache_data:/data"
+
+  broker-cache:
+    image: redis:7.4.2
+    container_name: "broker-cache"
+    ports:
+      - 6380:6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    volumes:
+      - "broker_cache_data:/data"
 
   #################################
   #        Observability          #
   #################################
   jaeger:
-    image: jaegertracing/all-in-one:1.62
+    image: jaegertracing/all-in-one:1.71.0
     container_name: "jaeger"
     environment:
       - COLLECTOR_OTLP_ENABLED=true

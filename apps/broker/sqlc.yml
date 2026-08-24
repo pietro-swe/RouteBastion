@@ -12,6 +12,8 @@ sql:
   - engine: "postgresql"
     queries: "sql/queries.sql"
     schema: "sql/schema.sql"
+    # The single shared database, as published by the dev compose. The
+    # `sqlc/db-prepare` rule below needs it reachable and migrated.
     database:
       uri: "postgresql://docker:docker@localhost:5432/route_bastion"
     gen:

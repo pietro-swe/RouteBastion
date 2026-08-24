@@ -11,6 +11,11 @@ const schema = z.object({
 	REDIS_HOST: z.string(),
 	REDIS_PORT: z.coerce.number().default(6379),
 	REDIS_PASSWORD: z.string(),
+	// The broker's cache. The Admin API is the publishing side of the
+	// vendor-configuration handoff its engine reads.
+	BROKER_REDIS_HOST: z.string(),
+	BROKER_REDIS_PORT: z.coerce.number().default(6379),
+	BROKER_REDIS_PASSWORD: z.string().default(""),
 	JWT_ACCESS_SECRET: z.string(),
 	JWT_REFRESH_SECRET: z.string(),
 	ACCESS_TTL: z.coerce.number().default(900),

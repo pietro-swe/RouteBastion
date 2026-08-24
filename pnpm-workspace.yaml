@@ -2,6 +2,8 @@ packages:
   - "apps/*"
   - "apps/packages/*"
   - "packages/*"
+# pnpm 10 fails the whole install when a dependency ships a build script
+# that nobody has ruled on, so every one of them has to be listed here.
 allowBuilds:
   '@nestjs/core': true
   '@scarf/scarf': true
@@ -9,3 +11,8 @@ allowBuilds:
   argon2: true
   bcrypt: false
   esbuild: true
+  protobufjs: true
+  # testcontainers' SSH transport and its optional native helper. These
+  # compile natively - the dev image installs build-base and python3 for them.
+  ssh2: true
+  cpu-features: true

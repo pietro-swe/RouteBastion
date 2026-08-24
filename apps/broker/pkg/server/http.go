@@ -118,7 +118,6 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 
 func (s *Server) registerCustomValidators() {
 	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
-		v.RegisterValidation("cargoKind", httputils.IsCargoKindValid)
 		httputils.RegisterWaypointValidation(v)
 	}
 }
