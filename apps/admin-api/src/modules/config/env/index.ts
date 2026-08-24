@@ -29,6 +29,10 @@ const schema = z.object({
 	THROTTLE_LOGIN_LIMIT: z.coerce.number().default(5),
 	THROTTLE_LOGIN_TTL: z.coerce.number().default(60),
 	GRPC_URL: z.string().default("0.0.0.0:5000"),
+	// Per-probe budget for the health checks. Keep it below the compose
+	// healthcheck timeout (5s) so a hung dependency yields a real 503 that
+	// names the culprit, instead of Docker killing the probe with no answer.
+	HEALTH_TIMEOUT_MS: z.coerce.number().default(2000),
 });
 
 const result = schema.safeParse(process.env);
