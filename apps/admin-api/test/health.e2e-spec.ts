@@ -1,5 +1,12 @@
 import { REDIS } from "@Modules/infra/cache/cache.module";
 import {
+	credentials,
+	loadPackageDefinition,
+	type ServiceError,
+} from "@grpc/grpc-js";
+import { loadSync } from "@grpc/proto-loader";
+import type { MicroserviceOptions } from "@nestjs/microservices";
+import {
 	FastifyAdapter,
 	type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
@@ -8,8 +15,43 @@ import type { Redis } from "ioredis";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import {
+	grpcMicroserviceOptions,
+	HEALTH_PROTO_PATH,
+} from "../src/modules/config/grpc";
+
+// A port of its own, so this never races the key-validation spec.
+process.env.GRPC_URL = "0.0.0.0:50052";
+const GRPC_TARGET = "127.0.0.1:50052";
+
+const SERVING = 1;
+const NOT_SERVING = 2;
+
+type HealthCheckResponse = { status: number };
+type HealthClient = {
+	Check(
+		request: { service: string },
+		callback: (
+			error: ServiceError | null,
+			response: HealthCheckResponse,
+		) => void,
+	): void;
+	Watch(request: { service: string }): {
+		on(event: string, listener: (payload: unknown) => void): void;
+	};
+	close(): void;
+};
 
 let app: NestFastifyApplication;
+let client: HealthClient;
+
+function check(service: string): Promise<HealthCheckResponse> {
+	return new Promise((resolve, reject) => {
+		client.Check({ service }, (error, response) =>
+			error ? reject(error) : resolve(response),
+		);
+	});
+}
 
 beforeAll(async () => {
 	const moduleRef = await Test.createTestingModule({
@@ -20,11 +62,26 @@ beforeAll(async () => {
 		new FastifyAdapter(),
 	);
 
+	app.connectMicroservice<MicroserviceOptions>(
+		grpcMicroserviceOptions(process.env.GRPC_URL as string),
+	);
+
+	await app.startAllMicroservices();
 	await app.init();
 	await app.getHttpAdapter().getInstance().ready();
+
+	const proto = loadPackageDefinition(
+		loadSync(HEALTH_PROTO_PATH, { defaults: true }),
+		// biome-ignore lint/suspicious/noExplicitAny: dynamically-loaded package has no static type
+	) as any;
+	client = new proto.grpc.health.v1.Health(
+		GRPC_TARGET,
+		credentials.createInsecure(),
+	);
 });
 
 afterAll(async () => {
+	client?.close();
 	await app?.close();
 });
 
@@ -67,6 +124,45 @@ describe("GET /health", () => {
 	});
 });
 
+describe("grpc.health.v1.Health/Check", () => {
+	// No credentials of any kind. If the global JwtAuthGuard ever starts
+	// reaching RPC handlers, this is what catches it.
+	it("serves the overall check", async () => {
+		await expect(check("")).resolves.toEqual({ status: SERVING });
+	});
+
+	it("serves its own health service", async () => {
+		await expect(check("grpc.health.v1.Health")).resolves.toEqual({
+			status: SERVING,
+		});
+	});
+
+	it("serves key validation", async () => {
+		await expect(
+			check("routebastion.keyvalidation.v1.KeyValidationService"),
+		).resolves.toEqual({ status: SERVING });
+	});
+
+	it("reports an unknown service as NOT_FOUND", async () => {
+		const error = (await check("nope.Nope").catch(
+			(thrown: ServiceError) => thrown,
+		)) as ServiceError;
+
+		expect(error.code).toBe(5);
+		expect(error.details).toBe("unknown service");
+	});
+
+	// UNIMPLEMENTED is a decision, and an untested decision drifts.
+	it("answers Watch with UNIMPLEMENTED", async () => {
+		const code = await new Promise<number>((resolve) => {
+			const stream = client.Watch({ service: "" });
+			stream.on("error", (error) => resolve((error as ServiceError).code));
+		});
+
+		expect(code).toBe(12);
+	});
+});
+
 // Last block in the file on purpose: it severs a connection the whole app
 // shares, and the reconnect is best-effort.
 describe("GET /health with the admin cache severed", () => {
@@ -93,6 +189,15 @@ describe("GET /health with the admin cache severed", () => {
 			database: { status: "up" },
 			brokerCache: { status: "up" },
 		});
+	});
+
+	// The subset design, exercised rather than merely compiled: overall health
+	// is down, but key validation does not use Redis, so it still serves.
+	it("stops serving overall on gRPC but keeps key validation serving", async () => {
+		await expect(check("")).resolves.toEqual({ status: NOT_SERVING });
+		await expect(
+			check("routebastion.keyvalidation.v1.KeyValidationService"),
+		).resolves.toEqual({ status: SERVING });
 	});
 
 	it("does not leak the driver's error message", async () => {

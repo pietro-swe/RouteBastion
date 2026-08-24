@@ -15,8 +15,13 @@ export const KEY_VALIDATION_PROTO_PATH = join(
 	"routebastion/keyvalidation/v1/keyvalidation.proto",
 );
 
-const GRPC_PACKAGES = ["routebastion.keyvalidation.v1"];
-const GRPC_PROTO_PATHS = [KEY_VALIDATION_PROTO_PATH];
+export const HEALTH_PROTO_PATH = join(protoDir, "grpc/health/v1/health.proto");
+
+// Both packages on one microservice, so both are served on the same port.
+// A health service on a second port would prove nothing about the port being
+// probed -- which is the exact failure a health probe exists to catch.
+const GRPC_PACKAGES = ["routebastion.keyvalidation.v1", "grpc.health.v1"];
+const GRPC_PROTO_PATHS = [KEY_VALIDATION_PROTO_PATH, HEALTH_PROTO_PATH];
 
 /**
  * The single definition of what the gRPC server speaks.
