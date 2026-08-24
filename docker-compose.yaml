@@ -41,6 +41,19 @@ services:
       - /app/node_modules
       - /app/apps/admin-api/node_modules
       - /pnpm-store
+    # timeout is above HEALTH_TIMEOUT_MS (2s) on purpose: a hung dependency
+    # should produce a real 503 naming the culprit, not a probe Docker killed
+    # with no answer at all. start_period is longer than the broker's because
+    # `nest start --debug --watch` type-checks and compiles on boot.
+    # 127.0.0.1, not localhost: inside the container localhost resolves to ::1,
+    # and Fastify bound to "0.0.0.0" listens on IPv4 only, so the probe would
+    # get connection refused against a perfectly healthy app.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
 
   #################################
   #           Broker              #
@@ -57,6 +70,12 @@ services:
         condition: service_completed_successfully
       broker-cache:
         condition: service_healthy
+      # The broker validates every API key through the Admin API's gRPC
+      # service, so starting before it is ready just fails those calls closed.
+      # No cycle: the Admin API depends on neither the broker nor its cache
+      # in the other direction.
+      admin-api:
+        condition: service_healthy
     ports:
       - 8090:8090
       - 40000:40000 # Delve Debugger
@@ -67,7 +86,10 @@ services:
     # air compiles on boot, so the first probe can take a while. Without
     # this the gateway would come up pointing at a port nobody answers.
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8090/health"]
+      # 127.0.0.1 for the same reason as the Admin API's probe. Go happens to
+      # bind dual-stack so localhost works here today, but that is luck, not
+      # design.
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8090/health"]
       interval: 10s
       timeout: 5s
       retries: 5
