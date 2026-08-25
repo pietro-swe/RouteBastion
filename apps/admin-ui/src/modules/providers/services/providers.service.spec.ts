@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	makeProviderInput,
+	makeReferenceData,
+} from "@/modules/providers/test-fixtures";
 import { ProvidersService } from "./providers.service";
 
 function mockFetch(body: unknown, status = 200) {
@@ -47,14 +51,7 @@ describe("ProvidersService.list", () => {
 describe("ProvidersService.create / update / remove", () => {
 	it("create() POSTs the json body", async () => {
 		const fetchSpy = mockFetch({ id: "1" }, 201);
-		const input = {
-			name: "Acme Routing",
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-			],
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		};
+		const input = makeProviderInput();
 
 		await ProvidersService.create(input);
 
@@ -69,14 +66,7 @@ describe("ProvidersService.create / update / remove", () => {
 	it("update() PUTs to /providers/:id", async () => {
 		const fetchSpy = mockFetch({ id: "1" });
 
-		await ProvidersService.update("1", {
-			name: "Acme Routing",
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-			],
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		});
+		await ProvidersService.update("1", makeProviderInput());
 
 		const request = fetchSpy.mock.calls[0]![0] as Request;
 		expect(request.method).toBe("PUT");
@@ -96,24 +86,21 @@ describe("ProvidersService.create / update / remove", () => {
 	});
 });
 
-describe("ProvidersService.listCommunicationMethods & error propagation", () => {
-	// biome-ignore lint/security/noSecrets: false positive — this is a test name, not a secret
-	it("listCommunicationMethods() GETs /providers/communication-methods", async () => {
-		const fetchSpy = mockFetch({
-			items: [
-				{ id: 1, label: "HTTP" },
-				{ id: 2, label: "Protocol Buffers" },
-			],
-		});
+describe("ProvidersService.listReferenceData & error propagation", () => {
+	it("listReferenceData() GETs /providers/reference-data", async () => {
+		const fetchSpy = mockFetch(makeReferenceData());
 
-		const result = await ProvidersService.listCommunicationMethods();
+		const result = await ProvidersService.listReferenceData();
 
 		const request = fetchSpy.mock.calls[0]![0] as Request;
 		expect(request.method).toBe("GET");
 		expect(request.url).toBe(
-			"http://localhost:3000/api/providers/communication-methods",
+			"http://localhost:3000/api/providers/reference-data",
 		);
-		expect(result.items).toHaveLength(2);
+		expect(result.communicationMethods).toHaveLength(2);
+		expect(result.adapters).toHaveLength(2);
+		expect(result.priceTypes).toHaveLength(2);
+		expect(result.securityCertificates).toHaveLength(2);
 	});
 
 	it("lets an HTTP error propagate to the caller", async () => {
@@ -122,14 +109,7 @@ describe("ProvidersService.listCommunicationMethods & error propagation", () => 
 		);
 
 		await expect(
-			ProvidersService.create({
-				name: "Acme Routing",
-				accessMethods: [
-					{ communicationMethodId: 1, url: "https://a.example.com" },
-				],
-				supportsAsyncOperations: false,
-				maxWaypointsPerRequest: 25,
-			}),
+			ProvidersService.create(makeProviderInput()),
 		).rejects.toThrow();
 	});
 });

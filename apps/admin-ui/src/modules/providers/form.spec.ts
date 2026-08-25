@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { makeProviderInput } from "@/modules/providers/test-fixtures";
 import {
 	accessMethodsSchema,
 	mapIssuesByIndex,
@@ -6,57 +7,90 @@ import {
 	toProviderInput,
 } from "./form";
 
+// Same payload as the API's, minus the rows the form manages separately.
+function formValues(overrides: Record<string, unknown> = {}) {
+	const { accessMethods, ...rest } = makeProviderInput();
+	return { ...rest, ...overrides };
+}
+
 describe("providerFormSchema", () => {
 	it("accepts a valid form and parses it", () => {
-		const result = providerFormSchema.safeParse({
-			name: "Acme Routing",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		});
+		const result = providerFormSchema.safeParse(formValues());
+
 		expect(result.success).toBe(true);
-		expect(result.data).toEqual({
-			name: "Acme Routing",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		});
+		expect(result.data).toEqual(formValues());
 	});
 
 	it("rejects a blank name", () => {
-		const result = providerFormSchema.safeParse({
-			name: "   ",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		});
-		expect(result.success).toBe(false);
+		expect(
+			providerFormSchema.safeParse(formValues({ name: "   " })).success,
+		).toBe(false);
 	});
 
-	it("rejects maxWaypointsPerRequest of 0", () => {
-		const result = providerFormSchema.safeParse({
-			name: "Acme Routing",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 0,
-		});
-		expect(result.success).toBe(false);
+	it("rejects maxSyncWaypoints of 0", () => {
+		expect(
+			providerFormSchema.safeParse(formValues({ maxSyncWaypoints: 0 })).success,
+		).toBe(false);
 	});
 
-	// biome-ignore lint/security/noSecrets: false positive — this is a test name, not a secret
-	it("rejects a negative maxWaypointsPerRequest", () => {
-		const result = providerFormSchema.safeParse({
-			name: "Acme Routing",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: -1,
-		});
-		expect(result.success).toBe(false);
+	it("rejects a negative maxSyncWaypoints", () => {
+		expect(
+			providerFormSchema.safeParse(formValues({ maxSyncWaypoints: -1 }))
+				.success,
+		).toBe(false);
 	});
 
-	// biome-ignore lint/security/noSecrets: false positive — this is a test name, not a secret
-	it("rejects a fractional maxWaypointsPerRequest", () => {
-		const result = providerFormSchema.safeParse({
-			name: "Acme Routing",
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 1.5,
-		});
-		expect(result.success).toBe(false);
+	it("rejects a fractional maxSyncWaypoints", () => {
+		expect(
+			providerFormSchema.safeParse(formValues({ maxSyncWaypoints: 1.5 }))
+				.success,
+		).toBe(false);
+	});
+
+	it("rejects a missing adapterId", () => {
+		const { adapterId, ...rest } = formValues();
+
+		expect(providerFormSchema.safeParse(rest).success).toBe(false);
+	});
+
+	it("rejects an sla above 100", () => {
+		expect(providerFormSchema.safeParse(formValues({ sla: 101 })).success).toBe(
+			false,
+		);
+	});
+
+	it("keeps six decimal places on the price", () => {
+		const result = providerFormSchema.safeParse(formValues({ price: 0.005 }));
+
+		expect(result.success).toBe(true);
+		expect(result.data?.price).toBe(0.005);
+	});
+
+	// The form re-applies the API's cross-field rule, so an incoherent pair
+	// never reaches the network.
+	it("rejects async support with a ceiling of 0", () => {
+		expect(
+			providerFormSchema.safeParse(
+				formValues({ supportsAsyncOperations: true, maxAsyncWaypoints: 0 }),
+			).success,
+		).toBe(false);
+	});
+
+	it("rejects no async support with a non-zero ceiling", () => {
+		expect(
+			providerFormSchema.safeParse(
+				formValues({ supportsAsyncOperations: false, maxAsyncWaypoints: 10 }),
+			).success,
+		).toBe(false);
+	});
+
+	it("accepts an empty certificate list", () => {
+		const result = providerFormSchema.safeParse(
+			formValues({ securityCertificateIds: [] }),
+		);
+
+		expect(result.success).toBe(true);
+		expect(result.data?.securityCertificateIds).toEqual([]);
 	});
 });
 
@@ -102,11 +136,7 @@ describe("accessMethodsSchema", () => {
 });
 
 describe("toProviderInput", () => {
-	const values = {
-		name: "Acme Routing",
-		supportsAsyncOperations: true,
-		maxWaypointsPerRequest: 25,
-	};
+	const values = formValues();
 
 	it("drops the client-only key field and preserves id for existing rows", () => {
 		const input = toProviderInput(values, [
@@ -125,6 +155,30 @@ describe("toProviderInput", () => {
 				url: "https://a.example.com",
 			},
 		]);
+	});
+
+	it("carries every configuration field through to the payload", () => {
+		const input = toProviderInput(values, [
+			{
+				key: 0,
+				id: null,
+				communicationMethodId: 1,
+				url: "https://a.example.com",
+			},
+		]);
+
+		expect(input).toMatchObject({
+			name: values.name,
+			adapterId: values.adapterId,
+			supportsAsyncOperations: values.supportsAsyncOperations,
+			supportsTextualAddress: values.supportsTextualAddress,
+			maxSyncWaypoints: values.maxSyncWaypoints,
+			maxAsyncWaypoints: values.maxAsyncWaypoints,
+			sla: values.sla,
+			priceTypeId: values.priceTypeId,
+			price: values.price,
+			securityCertificateIds: values.securityCertificateIds,
+		});
 	});
 
 	it("omits id for new rows (id: null)", () => {

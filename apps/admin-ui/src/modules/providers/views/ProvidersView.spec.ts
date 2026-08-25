@@ -1,4 +1,3 @@
-import type { Provider } from "@route-bastion/contracts";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
@@ -8,6 +7,10 @@ import DeleteProviderDialog from "@/modules/providers/components/DeleteProviderD
 import ProviderFormDialog from "@/modules/providers/components/ProviderFormDialog.vue";
 import { ProvidersService } from "@/modules/providers/services/providers.service";
 import { useProvidersStore } from "@/modules/providers/stores/providers.store";
+import {
+	makeProvider,
+	makeReferenceData,
+} from "@/modules/providers/test-fixtures";
 import ProvidersView from "./ProvidersView.vue";
 
 vi.mock("@/modules/providers/services/providers.service", () => ({
@@ -16,28 +19,9 @@ vi.mock("@/modules/providers/services/providers.service", () => ({
 		create: vi.fn(),
 		update: vi.fn(),
 		remove: vi.fn(),
-		listCommunicationMethods: vi.fn(),
+		listReferenceData: vi.fn(),
 	},
 }));
-
-function makeProvider(overrides: Partial<Provider> = {}): Provider {
-	return {
-		id: "018f8c2a-0000-7000-8000-000000000000",
-		name: "Acme Routing",
-		accessMethods: [
-			{
-				id: "018f8c2a-0000-7000-8000-000000000001",
-				communicationMethodId: 1,
-				url: "https://a.example.com",
-			},
-		],
-		supportsAsyncOperations: true,
-		maxWaypointsPerRequest: 25,
-		createdAt: "2026-06-15T12:00:00.000Z",
-		modifiedAt: null,
-		...overrides,
-	};
-}
 
 function mountView() {
 	return mount(ProvidersView, {
@@ -61,12 +45,9 @@ beforeEach(() => {
 		],
 		nextCursor: "c1",
 	});
-	vi.mocked(ProvidersService.listCommunicationMethods).mockResolvedValue({
-		items: [
-			{ id: 1, label: "HTTP" },
-			{ id: 2, label: "Protocol Buffers" },
-		],
-	});
+	vi.mocked(ProvidersService.listReferenceData).mockResolvedValue(
+		makeReferenceData(),
+	);
 });
 
 afterEach(() => {

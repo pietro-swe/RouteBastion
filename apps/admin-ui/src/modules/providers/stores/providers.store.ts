@@ -1,12 +1,32 @@
 import type {
-	CommunicationMethod,
 	CreateProviderInput,
+	LookupItem,
 	Provider,
+	ReferenceDataOutput,
 	UpdateProviderInput,
 } from "@route-bastion/contracts";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { ProvidersService } from "@/modules/providers/services/providers.service";
+
+const EMPTY_REFERENCE_DATA: ReferenceDataOutput = {
+	communicationMethods: [],
+	adapters: [],
+	priceTypes: [],
+	securityCertificates: [],
+};
+
+/**
+ * Ids come back from the API; labels live in the reference data. Every
+ * lookup renders through the same id → label resolution, falling back to
+ * `#id` so a row referencing something the lookup no longer carries stays
+ * visible instead of rendering blank.
+ */
+function labelResolver(items: LookupItem[]): (id: number) => string {
+	const byId = new Map(items.map((item) => [item.id, item.label]));
+
+	return (id: number): string => byId.get(id) ?? `#${id}`;
+}
 
 export const useProvidersStore = defineStore("Providers", () => {
 	const items = ref<Provider[]>([]);
@@ -20,16 +40,30 @@ export const useProvidersStore = defineStore("Providers", () => {
 	const hasPrev = computed(() => cursorStack.value.length > 1);
 	const hasNext = computed(() => nextCursor.value !== null);
 
-	const communicationMethods = ref<CommunicationMethod[]>([]);
-	let communicationMethodsPromise: Promise<void> | null = null;
+	const referenceData = ref<ReferenceDataOutput>({ ...EMPTY_REFERENCE_DATA });
+	let referenceDataPromise: Promise<void> | null = null;
 
-	const methodLabel = computed(() => {
-		const byId = new Map(
-			communicationMethods.value.map((method) => [method.id, method.label]),
-		);
+	const communicationMethods = computed(
+		() => referenceData.value.communicationMethods,
+	);
+	const adapters = computed(() => referenceData.value.adapters);
+	const priceTypes = computed(() => referenceData.value.priceTypes);
+	const securityCertificates = computed(
+		() => referenceData.value.securityCertificates,
+	);
 
-		return (id: number): string => byId.get(id) ?? `#${id}`;
-	});
+	const methodLabel = computed(() =>
+		labelResolver(referenceData.value.communicationMethods),
+	);
+	const adapterLabel = computed(() =>
+		labelResolver(referenceData.value.adapters),
+	);
+	const priceTypeLabel = computed(() =>
+		labelResolver(referenceData.value.priceTypes),
+	);
+	const certificateLabel = computed(() =>
+		labelResolver(referenceData.value.securityCertificates),
+	);
 
 	async function load(cursor: string | undefined) {
 		loading.value = true;
@@ -98,15 +132,16 @@ export const useProvidersStore = defineStore("Providers", () => {
 		await refetch();
 	}
 
-	async function loadCommunicationMethods() {
-		if (!communicationMethodsPromise) {
-			communicationMethodsPromise =
-				ProvidersService.listCommunicationMethods().then((result) => {
-					communicationMethods.value = result.items;
-				});
+	async function loadReferenceData() {
+		if (!referenceDataPromise) {
+			referenceDataPromise = ProvidersService.listReferenceData().then(
+				(result) => {
+					referenceData.value = result;
+				},
+			);
 		}
 
-		await communicationMethodsPromise;
+		await referenceDataPromise;
 	}
 
 	return {
@@ -116,9 +151,16 @@ export const useProvidersStore = defineStore("Providers", () => {
 		error,
 		hasPrev,
 		hasNext,
+		referenceData,
 		communicationMethods,
+		adapters,
+		priceTypes,
+		securityCertificates,
 		methodLabel,
-		loadCommunicationMethods,
+		adapterLabel,
+		priceTypeLabel,
+		certificateLabel,
+		loadReferenceData,
 		fetchFirstPage,
 		fetchNext,
 		fetchPrev,

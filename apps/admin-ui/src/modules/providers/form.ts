@@ -1,13 +1,22 @@
 import {
 	accessMethodInputSchema,
 	type CreateProviderInput,
-	createProviderInputSchema,
+	checkAsyncWaypointPair,
+	providerInputShapeSchema,
 } from "@route-bastion/contracts";
 import { z } from "zod";
 
-export const providerFormSchema = createProviderInputSchema.omit({
-	accessMethods: true,
-});
+/**
+ * The form owns every field except the access-method rows, which need their
+ * own reactive state and per-row errors.
+ *
+ * It omits from the UNREFINED shape because zod 4 refuses `.omit()` on an
+ * object carrying refinements, then re-applies the cross-field rule — so the
+ * form rejects an incoherent async pair exactly like the API does.
+ */
+export const providerFormSchema = providerInputShapeSchema
+	.omit({ accessMethods: true })
+	.superRefine(checkAsyncWaypointPair);
 export type ProviderFormValues = z.infer<typeof providerFormSchema>;
 
 const uiAccessMethodSchema = accessMethodInputSchema.extend({

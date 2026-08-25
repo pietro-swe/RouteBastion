@@ -1,7 +1,11 @@
-import type { Provider } from "@route-bastion/contracts";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProvidersService } from "@/modules/providers/services/providers.service";
+import {
+	makeProvider,
+	makeProviderInput,
+	makeReferenceData,
+} from "@/modules/providers/test-fixtures";
 import { useProvidersStore } from "./providers.store";
 
 vi.mock("@/modules/providers/services/providers.service", () => ({
@@ -10,24 +14,9 @@ vi.mock("@/modules/providers/services/providers.service", () => ({
 		create: vi.fn(),
 		update: vi.fn(),
 		remove: vi.fn(),
-		listCommunicationMethods: vi.fn(),
+		listReferenceData: vi.fn(),
 	},
 }));
-
-function makeProvider(overrides: Partial<Provider> = {}): Provider {
-	return {
-		id: "1",
-		name: "Acme Routing",
-		accessMethods: [
-			{ id: "am1", communicationMethodId: 1, url: "https://a.example.com" },
-		],
-		supportsAsyncOperations: false,
-		maxWaypointsPerRequest: 25,
-		createdAt: "2026-06-15T12:00:00.000Z",
-		modifiedAt: null,
-		...overrides,
-	};
-}
 
 beforeEach(() => {
 	setActivePinia(createPinia());
@@ -122,14 +111,7 @@ describe("useProvidersStore — writes", () => {
 		vi.mocked(ProvidersService.create).mockResolvedValue(makeProvider());
 
 		const store = useProvidersStore();
-		await store.create({
-			name: "New",
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-			],
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		});
+		await store.create(makeProviderInput({ name: "New" }));
 
 		expect(ProvidersService.create).toHaveBeenCalled();
 		expect(ProvidersService.list).toHaveBeenCalledTimes(1);
@@ -143,14 +125,7 @@ describe("useProvidersStore — writes", () => {
 		vi.mocked(ProvidersService.update).mockResolvedValue(makeProvider());
 
 		const store = useProvidersStore();
-		const input = {
-			name: "Renamed",
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-			],
-			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
-		};
+		const input = makeProviderInput({ name: "Renamed" });
 		await store.update("1", input);
 
 		expect(ProvidersService.update).toHaveBeenCalledWith("1", input);
@@ -172,46 +147,56 @@ describe("useProvidersStore — writes", () => {
 	});
 });
 
-describe("useProvidersStore — communication methods", () => {
-	// biome-ignore lint/security/noSecrets: false positive — this is a test name, not a secret
-	it("loadCommunicationMethods() calls the service only once across repeated invocations", async () => {
-		vi.mocked(ProvidersService.listCommunicationMethods).mockResolvedValue({
-			items: [
-				{ id: 1, label: "HTTP" },
-				{ id: 2, label: "Protocol Buffers" },
-			],
-		});
+describe("useProvidersStore — reference data", () => {
+	it("loadReferenceData() calls the service only once across repeated invocations", async () => {
+		vi.mocked(ProvidersService.listReferenceData).mockResolvedValue(
+			makeReferenceData(),
+		);
 
 		const store = useProvidersStore();
-		await Promise.all([
-			store.loadCommunicationMethods(),
-			store.loadCommunicationMethods(),
-		]);
-		await store.loadCommunicationMethods();
+		await Promise.all([store.loadReferenceData(), store.loadReferenceData()]);
+		await store.loadReferenceData();
 
-		expect(ProvidersService.listCommunicationMethods).toHaveBeenCalledTimes(1);
+		expect(ProvidersService.listReferenceData).toHaveBeenCalledTimes(1);
 		expect(store.communicationMethods).toHaveLength(2);
+		expect(store.adapters).toHaveLength(2);
+		expect(store.priceTypes).toHaveLength(2);
+		expect(store.securityCertificates).toHaveLength(2);
 	});
 
-	it("methodLabel returns the label for a known id", async () => {
-		vi.mocked(ProvidersService.listCommunicationMethods).mockResolvedValue({
-			items: [{ id: 1, label: "HTTP" }],
-		});
+	it("resolves a label for each lookup", async () => {
+		vi.mocked(ProvidersService.listReferenceData).mockResolvedValue(
+			makeReferenceData(),
+		);
 
 		const store = useProvidersStore();
-		await store.loadCommunicationMethods();
+		await store.loadReferenceData();
 
 		expect(store.methodLabel(1)).toBe("HTTP");
+		expect(store.adapterLabel(2)).toBe("Google Maps Routes");
+		expect(store.priceTypeLabel(2)).toBe("Por waypoint");
+		expect(store.certificateLabel(5)).toBe("SOC 2");
 	});
 
-	it("methodLabel returns a safe fallback for an unknown id", async () => {
-		vi.mocked(ProvidersService.listCommunicationMethods).mockResolvedValue({
-			items: [{ id: 1, label: "HTTP" }],
-		});
+	// A provider referencing a lookup row the list no longer carries has to
+	// stay visible; rendering blank would hide the row entirely.
+	it("falls back to #id for an unknown id in every lookup", async () => {
+		vi.mocked(ProvidersService.listReferenceData).mockResolvedValue(
+			makeReferenceData(),
+		);
 
 		const store = useProvidersStore();
-		await store.loadCommunicationMethods();
+		await store.loadReferenceData();
 
 		expect(store.methodLabel(999)).toBe("#999");
+		expect(store.adapterLabel(999)).toBe("#999");
+		expect(store.priceTypeLabel(999)).toBe("#999");
+		expect(store.certificateLabel(999)).toBe("#999");
+	});
+
+	it("resolves labels against empty lists before the fetch resolves", () => {
+		const store = useProvidersStore();
+
+		expect(store.adapterLabel(2)).toBe("#2");
 	});
 });

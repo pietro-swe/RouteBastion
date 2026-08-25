@@ -1,10 +1,10 @@
-import type { Provider } from "@route-bastion/contracts";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
 import ToastService from "primevue/toastservice";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProvidersService } from "@/modules/providers/services/providers.service";
+import { makeProvider } from "@/modules/providers/test-fixtures";
 import DeleteProviderDialog from "./DeleteProviderDialog.vue";
 
 vi.mock("@/modules/providers/services/providers.service", () => ({
@@ -13,7 +13,7 @@ vi.mock("@/modules/providers/services/providers.service", () => ({
 		list: vi.fn(),
 		create: vi.fn(),
 		update: vi.fn(),
-		listCommunicationMethods: vi.fn(),
+		listReferenceData: vi.fn(),
 	},
 }));
 
@@ -24,15 +24,10 @@ vi.mock("primevue/usetoast", () => ({
 
 const DialogStub = { props: ["visible"], template: `<div><slot /></div>` };
 
-const provider: Provider = {
+const provider = makeProvider({
 	id: "018f8c2a-0000-7000-8000-000000000000",
-	name: "Acme Routing",
 	accessMethods: [],
-	supportsAsyncOperations: false,
-	maxWaypointsPerRequest: 25,
-	createdAt: "2026-06-15T12:00:00.000Z",
-	modifiedAt: null,
-};
+});
 
 function mountDialog() {
 	return mount(DeleteProviderDialog, {

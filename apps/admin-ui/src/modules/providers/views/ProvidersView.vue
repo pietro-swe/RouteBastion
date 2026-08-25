@@ -24,7 +24,7 @@ const deleteVisible = ref(false);
 
 onMounted(() => {
 	store.fetchFirstPage();
-	store.loadCommunicationMethods();
+	store.loadReferenceData();
 });
 
 const onSearch = useDebounceFn(() => {
@@ -104,6 +104,14 @@ function openDelete(provider: Provider) {
 				</template>
 			</Column>
 
+			<Column header="Adapter">
+				<template #body="{ data }">
+					<span data-testid="adapter-cell">
+						{{ store.adapterLabel(data.adapterId) }}
+					</span>
+				</template>
+			</Column>
+
 			<Column header="Async">
 				<template #body="{ data }">
 					{{ data.supportsAsyncOperations ? "Sim" : "Não" }}
@@ -112,7 +120,15 @@ function openDelete(provider: Provider) {
 
 			<Column header="Máx. waypoints">
 				<template #body="{ data }">
-					{{ data.maxWaypointsPerRequest }}
+					<span data-testid="waypoints-cell">
+						{{ data.maxSyncWaypoints }} / {{ data.maxAsyncWaypoints }}
+					</span>
+				</template>
+			</Column>
+
+			<Column header="SLA">
+				<template #body="{ data }">
+					<span data-testid="sla-cell">{{ data.sla }}%</span>
 				</template>
 			</Column>
 

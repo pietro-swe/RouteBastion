@@ -1,9 +1,9 @@
 import type {
 	CreateProviderInput,
-	ListCommunicationMethodsOutput,
 	ListProvidersOutput,
 	ListProvidersQuery,
 	Provider,
+	ReferenceDataOutput,
 	UpdateProviderInput,
 } from "@route-bastion/contracts";
 import { http } from "@/shared/http/client";
@@ -41,9 +41,8 @@ export class ProvidersService {
 		await http.delete(`providers/${id}`);
 	}
 
-	static listCommunicationMethods(): Promise<ListCommunicationMethodsOutput> {
-		return http
-			.get("providers/communication-methods")
-			.json<ListCommunicationMethodsOutput>();
+	// One call for the four lookups the provider form needs to render.
+	static listReferenceData(): Promise<ReferenceDataOutput> {
+		return http.get("providers/reference-data").json<ReferenceDataOutput>();
 	}
 }
