@@ -1,10 +1,9 @@
 import type {
-	CreateProviderData,
 	ListProvidersParams,
 	ListProvidersResult,
 	ProviderAggregate,
 	ReferenceData,
-	UpdateProviderData,
+	WriteProviderData,
 } from "@Modules/providers/@types";
 import { ProvidersRepository } from "@Modules/providers/providers.repository";
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
@@ -25,7 +24,6 @@ import { DrizzleService } from "../drizzle.service";
 import { adapters } from "../tables/adapters";
 import { communicationMethods } from "../tables/communication-methods";
 import { priceTypes } from "../tables/price-types";
-import { providerAccessMethods } from "../tables/provider-access-methods";
 import { providerConstraints } from "../tables/provider-constraints";
 import { providerFeatures } from "../tables/provider-features";
 import { providerPricing } from "../tables/provider-pricing";
@@ -41,6 +39,8 @@ type ProviderRow = {
 	id: string;
 	name: string;
 	adapterId: number;
+	communicationMethodId: number;
+	connectionUrl: string;
 	createdAt: Date;
 	modifiedAt: Date | null;
 	deletedAt: Date | null;
@@ -55,29 +55,6 @@ function isUniqueViolation(error: unknown): boolean {
 		"code" in error &&
 		error.code === UNIQUE_VIOLATION
 	);
-}
-
-function groupAccessMethodsByProviderId(
-	rows: {
-		providerId: string;
-		id: string;
-		communicationMethodId: number;
-		url: string;
-	}[],
-): Map<string, ProviderAggregate["accessMethods"]> {
-	const grouped = new Map<string, ProviderAggregate["accessMethods"]>();
-
-	for (const row of rows) {
-		const list = grouped.get(row.providerId) ?? [];
-		list.push({
-			id: row.id,
-			communicationMethodId: row.communicationMethodId,
-			url: row.url,
-		});
-		grouped.set(row.providerId, list);
-	}
-
-	return grouped;
 }
 
 function groupCertificateIdsByProviderId(
@@ -175,43 +152,27 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 	): Promise<ProviderAggregate[]> {
 		const pageIds = page.map((provider) => provider.id);
 
-		// Five queries for the whole page, never one per provider.
-		const [
-			accessMethodRows,
-			featureRows,
-			constraintRows,
-			pricingRows,
-			certificateRows,
-		] = await Promise.all([
-			this.drizzle.db
-				.select()
-				.from(providerAccessMethods)
-				.where(
-					and(
-						inArray(providerAccessMethods.providerId, pageIds),
-						isNull(providerAccessMethods.deletedAt),
-					),
-				),
-			this.drizzle.db
-				.select()
-				.from(providerFeatures)
-				.where(inArray(providerFeatures.providerId, pageIds)),
-			this.drizzle.db
-				.select()
-				.from(providerConstraints)
-				.where(inArray(providerConstraints.providerId, pageIds)),
-			this.drizzle.db
-				.select()
-				.from(providerPricing)
-				.where(inArray(providerPricing.providerId, pageIds)),
-			this.drizzle.db
-				.select()
-				.from(providerSecurityCertificates)
-				.where(inArray(providerSecurityCertificates.providerId, pageIds)),
-		]);
+		// Four queries for the whole page, never one per provider.
+		const [featureRows, constraintRows, pricingRows, certificateRows] =
+			await Promise.all([
+				this.drizzle.db
+					.select()
+					.from(providerFeatures)
+					.where(inArray(providerFeatures.providerId, pageIds)),
+				this.drizzle.db
+					.select()
+					.from(providerConstraints)
+					.where(inArray(providerConstraints.providerId, pageIds)),
+				this.drizzle.db
+					.select()
+					.from(providerPricing)
+					.where(inArray(providerPricing.providerId, pageIds)),
+				this.drizzle.db
+					.select()
+					.from(providerSecurityCertificates)
+					.where(inArray(providerSecurityCertificates.providerId, pageIds)),
+			]);
 
-		const accessMethodsByProviderId =
-			groupAccessMethodsByProviderId(accessMethodRows);
 		const certificateIdsByProviderId =
 			groupCertificateIdsByProviderId(certificateRows);
 		const featuresByProviderId = new Map(
@@ -233,7 +194,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 				id: provider.id,
 				name: provider.name,
 				adapterId: provider.adapterId,
-				accessMethods: accessMethodsByProviderId.get(provider.id) ?? [],
+				communicationMethodId: provider.communicationMethodId,
+				connectionUrl: provider.connectionUrl,
 				supportsAsyncOperations: features?.supportsAsyncOperations ?? false,
 				supportsTextualAddress: features?.supportsTextualAddress ?? false,
 				maxSyncWaypoints: constraints?.maxSyncWaypoints ?? 0,
@@ -250,23 +212,17 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 		});
 	}
 
-	async createAggregate(data: CreateProviderData): Promise<ProviderAggregate> {
+	async createAggregate(data: WriteProviderData): Promise<ProviderAggregate> {
 		try {
 			return await this.drizzle.db.transaction(async (tx) => {
 				const [provider] = await tx
 					.insert(providers)
-					.values({ name: data.name, adapterId: data.adapterId })
-					.returning();
-
-				const insertedAccessMethods = await tx
-					.insert(providerAccessMethods)
-					.values(
-						data.accessMethods.map((accessMethod) => ({
-							providerId: provider.id,
-							communicationMethodId: accessMethod.communicationMethodId,
-							url: accessMethod.url,
-						})),
-					)
+					.values({
+						name: data.name,
+						adapterId: data.adapterId,
+						communicationMethodId: data.communicationMethodId,
+						connectionUrl: data.connectionUrl,
+					})
 					.returning();
 
 				await tx.insert(providerFeatures).values({
@@ -298,11 +254,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 					id: provider.id,
 					name: provider.name,
 					adapterId: provider.adapterId,
-					accessMethods: insertedAccessMethods.map((accessMethod) => ({
-						id: accessMethod.id,
-						communicationMethodId: accessMethod.communicationMethodId,
-						url: accessMethod.url,
-					})),
+					communicationMethodId: provider.communicationMethodId,
+					connectionUrl: provider.connectionUrl,
 					supportsAsyncOperations: data.supportsAsyncOperations,
 					supportsTextualAddress: data.supportsTextualAddress,
 					maxSyncWaypoints: data.maxSyncWaypoints,
@@ -329,7 +282,7 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 
 	async updateAggregate(
 		id: string,
-		data: UpdateProviderData,
+		data: WriteProviderData,
 	): Promise<ProviderAggregate> {
 		try {
 			return await this.drizzle.db.transaction(async (tx) => {
@@ -338,6 +291,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 					.set({
 						name: data.name,
 						adapterId: data.adapterId,
+						communicationMethodId: data.communicationMethodId,
+						connectionUrl: data.connectionUrl,
 						modifiedAt: new Date(),
 					})
 					.where(eq(providers.id, id))
@@ -366,27 +321,13 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 					.where(eq(providerPricing.providerId, id));
 
 				await this.replaceCertificates(tx, id, data.securityCertificateIds);
-				await this.diffAccessMethods(tx, id, data.accessMethods);
-
-				const finalAccessMethods = await tx
-					.select()
-					.from(providerAccessMethods)
-					.where(
-						and(
-							eq(providerAccessMethods.providerId, id),
-							isNull(providerAccessMethods.deletedAt),
-						),
-					);
 
 				return {
 					id: provider.id,
 					name: provider.name,
 					adapterId: provider.adapterId,
-					accessMethods: finalAccessMethods.map((accessMethod) => ({
-						id: accessMethod.id,
-						communicationMethodId: accessMethod.communicationMethodId,
-						url: accessMethod.url,
-					})),
+					communicationMethodId: provider.communicationMethodId,
+					connectionUrl: provider.connectionUrl,
 					supportsAsyncOperations: data.supportsAsyncOperations,
 					supportsTextualAddress: data.supportsTextualAddress,
 					maxSyncWaypoints: data.maxSyncWaypoints,
@@ -412,12 +353,13 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 	}
 
 	/**
-	 * Wipe and re-insert, deliberately unlike diffAccessMethods below.
+	 * Wipe and re-insert rather than diff.
 	 *
 	 * A certificate link has no surrogate id and no soft-delete: the
 	 * (provider_id, certificate_id) pair IS the row, and it carries nothing
 	 * else. There is no identity to preserve, so a diff would be more code
-	 * doing exactly the same thing.
+	 * doing exactly the same thing. Since AD-040 this is the aggregate's only
+	 * remaining collection.
 	 */
 	private async replaceCertificates(
 		tx: DrizzleTx,
@@ -438,88 +380,6 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 				certificateId,
 			})),
 		);
-	}
-
-	private async diffAccessMethods(
-		tx: DrizzleTx,
-		providerId: string,
-		payload: UpdateProviderData["accessMethods"],
-	): Promise<void> {
-		const existingActive = await tx
-			.select({ id: providerAccessMethods.id })
-			.from(providerAccessMethods)
-			.where(
-				and(
-					eq(providerAccessMethods.providerId, providerId),
-					isNull(providerAccessMethods.deletedAt),
-				),
-			);
-
-		const payloadIds = new Set(
-			payload.filter((accessMethod) => accessMethod.id).map((a) => a.id),
-		);
-		const absent = existingActive.filter((row) => !payloadIds.has(row.id));
-
-		await this.softDeleteAbsentAccessMethods(tx, providerId, absent);
-		await this.applyAccessMethodUpsert(tx, providerId, payload);
-	}
-
-	private async softDeleteAbsentAccessMethods(
-		tx: DrizzleTx,
-		providerId: string,
-		absent: { id: string }[],
-	): Promise<void> {
-		for (const existing of absent) {
-			// biome-ignore lint/performance/noAwaitInLoops: statements share one transaction connection (tx) — must run sequentially
-			await tx
-				.update(providerAccessMethods)
-				.set({ deletedAt: new Date() })
-				.where(
-					and(
-						eq(providerAccessMethods.id, existing.id),
-						eq(providerAccessMethods.providerId, providerId),
-					),
-				);
-		}
-	}
-
-	private async applyAccessMethodUpsert(
-		tx: DrizzleTx,
-		providerId: string,
-		payload: UpdateProviderData["accessMethods"],
-	): Promise<void> {
-		for (const accessMethod of payload) {
-			if (!accessMethod.id) {
-				continue;
-			}
-
-			// biome-ignore lint/performance/noAwaitInLoops: statements share one transaction connection (tx) — must run sequentially
-			await tx
-				.update(providerAccessMethods)
-				.set({
-					communicationMethodId: accessMethod.communicationMethodId,
-					url: accessMethod.url,
-					modifiedAt: new Date(),
-				})
-				.where(
-					and(
-						eq(providerAccessMethods.id, accessMethod.id),
-						eq(providerAccessMethods.providerId, providerId),
-					),
-				);
-		}
-
-		const toInsert = payload.filter((accessMethod) => !accessMethod.id);
-
-		if (toInsert.length > 0) {
-			await tx.insert(providerAccessMethods).values(
-				toInsert.map((accessMethod) => ({
-					providerId,
-					communicationMethodId: accessMethod.communicationMethodId,
-					url: accessMethod.url,
-				})),
-			);
-		}
 	}
 
 	async softDelete(id: string): Promise<void> {
@@ -559,17 +419,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 	private async assembleAggregate(
 		provider: ProviderRow,
 	): Promise<ProviderAggregate> {
-		const [accessMethods, [features], [constraints], [pricing], certificates] =
+		const [[features], [constraints], [pricing], certificates] =
 			await Promise.all([
-				this.drizzle.db
-					.select()
-					.from(providerAccessMethods)
-					.where(
-						and(
-							eq(providerAccessMethods.providerId, provider.id),
-							isNull(providerAccessMethods.deletedAt),
-						),
-					),
 				this.drizzle.db
 					.select()
 					.from(providerFeatures)
@@ -595,11 +446,8 @@ export class DrizzleProvidersRepository extends ProvidersRepository {
 			id: provider.id,
 			name: provider.name,
 			adapterId: provider.adapterId,
-			accessMethods: accessMethods.map((accessMethod) => ({
-				id: accessMethod.id,
-				communicationMethodId: accessMethod.communicationMethodId,
-				url: accessMethod.url,
-			})),
+			communicationMethodId: provider.communicationMethodId,
+			connectionUrl: provider.connectionUrl,
 			supportsAsyncOperations: features.supportsAsyncOperations,
 			supportsTextualAddress: features.supportsTextualAddress,
 			maxSyncWaypoints: constraints.maxSyncWaypoints,

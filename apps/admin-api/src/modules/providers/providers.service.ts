@@ -18,9 +18,9 @@ import { ProvidersRepository } from "./providers.repository";
 /** The subset of a provider payload that points at lookup rows. */
 type LookupReferences = {
 	adapterId: number;
+	communicationMethodId: number;
 	priceTypeId: number;
 	securityCertificateIds: number[];
-	accessMethods: { communicationMethodId: number }[];
 };
 
 @Injectable()
@@ -143,7 +143,7 @@ export class ProvidersService {
 	 *
 	 * Left to the database these would come back as foreign key violations —
 	 * a 500 carrying the driver's message, for what is plainly a bad request.
-	 * One reference-data read covers all four sets.
+	 * One reference-data read covers all four.
 	 */
 	private async findUnknownLookupReference(
 		input: LookupReferences,
@@ -153,15 +153,11 @@ export class ProvidersService {
 		const known = (items: ReferenceData[keyof ReferenceData]): Set<number> =>
 			new Set(items.map((item) => item.id));
 
-		const knownCommunicationMethods = known(reference.communicationMethods);
-		const unknownAccessMethod = input.accessMethods.find(
-			(accessMethod) =>
-				!knownCommunicationMethods.has(accessMethod.communicationMethodId),
-		);
-
-		if (unknownAccessMethod) {
+		if (
+			!known(reference.communicationMethods).has(input.communicationMethodId)
+		) {
 			return new ValidationException(
-				`Unknown communicationMethodId: ${unknownAccessMethod.communicationMethodId}`,
+				`Unknown communicationMethodId: ${input.communicationMethodId}`,
 			);
 		}
 
@@ -195,11 +191,8 @@ function toOutput(provider: ProviderAggregate): ProviderOutputDto {
 		id: provider.id,
 		name: provider.name,
 		adapterId: provider.adapterId,
-		accessMethods: provider.accessMethods.map((accessMethod) => ({
-			id: accessMethod.id,
-			communicationMethodId: accessMethod.communicationMethodId,
-			url: accessMethod.url,
-		})),
+		communicationMethodId: provider.communicationMethodId,
+		connectionUrl: provider.connectionUrl,
 		supportsAsyncOperations: provider.supportsAsyncOperations,
 		supportsTextualAddress: provider.supportsTextualAddress,
 		maxSyncWaypoints: provider.maxSyncWaypoints,

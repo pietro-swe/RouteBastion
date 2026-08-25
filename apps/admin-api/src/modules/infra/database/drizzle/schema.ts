@@ -5,7 +5,6 @@ import { communicationMethods } from "./tables/communication-methods";
 import { constraints } from "./tables/constraints";
 import { customers } from "./tables/customers";
 import { priceTypes } from "./tables/price-types";
-import { providerAccessMethods } from "./tables/provider-access-methods";
 import { providerConstraints } from "./tables/provider-constraints";
 import { providerFeatures } from "./tables/provider-features";
 import { providerPricing } from "./tables/provider-pricing";
@@ -22,7 +21,6 @@ export const schema = {
 	constraints,
 	customers,
 	priceTypes,
-	providerAccessMethods,
 	providerConstraints,
 	providerFeatures,
 	providerPricing,

@@ -19,7 +19,9 @@ function nextProviderName(): string {
 	return `Acme Routing ${providerNameSeq}`;
 }
 
-// The seeded lookup ids: google-routes, per-waypoint, ISO 27001 + SOC 2.
+// The seeded lookup ids: http, google-routes, per-waypoint, ISO 27001 + SOC 2.
+const HTTP = 1;
+const PROTOCOL_BUFFERS = 2;
 const GOOGLE_ROUTES = 2;
 const PER_WAYPOINT = 2;
 const ISO_27001 = 1;
@@ -29,9 +31,8 @@ function providerPayload(overrides: Record<string, unknown> = {}) {
 	return {
 		name: nextProviderName(),
 		adapterId: GOOGLE_ROUTES,
-		accessMethods: [
-			{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
-		],
+		communicationMethodId: HTTP,
+		connectionUrl: "https://routes.googleapis.com/x",
 		supportsAsyncOperations: false,
 		supportsTextualAddress: true,
 		maxSyncWaypoints: 25,
@@ -53,33 +54,24 @@ function updateProvider(id: string, overrides: Record<string, unknown> = {}) {
 }
 
 async function snapshotProvider(id: string) {
-	const [
-		provider,
-		accessMethods,
-		features,
-		constraints,
-		pricing,
-		certificates,
-	] = await Promise.all([
-		pool.query("SELECT * FROM providers WHERE id = $1", [id]),
-		pool.query(
-			"SELECT * FROM provider_access_methods WHERE provider_id = $1 ORDER BY id",
-			[id],
-		),
-		pool.query("SELECT * FROM provider_features WHERE provider_id = $1", [id]),
-		pool.query("SELECT * FROM provider_constraints WHERE provider_id = $1", [
-			id,
-		]),
-		pool.query("SELECT * FROM provider_pricing WHERE provider_id = $1", [id]),
-		pool.query(
-			"SELECT certificate_id FROM provider_security_certificates WHERE provider_id = $1 ORDER BY certificate_id",
-			[id],
-		),
-	]);
+	const [provider, features, constraints, pricing, certificates] =
+		await Promise.all([
+			pool.query("SELECT * FROM providers WHERE id = $1", [id]),
+			pool.query("SELECT * FROM provider_features WHERE provider_id = $1", [
+				id,
+			]),
+			pool.query("SELECT * FROM provider_constraints WHERE provider_id = $1", [
+				id,
+			]),
+			pool.query("SELECT * FROM provider_pricing WHERE provider_id = $1", [id]),
+			pool.query(
+				"SELECT certificate_id FROM provider_security_certificates WHERE provider_id = $1 ORDER BY certificate_id",
+				[id],
+			),
+		]);
 
 	return {
 		provider: provider.rows[0],
-		accessMethods: accessMethods.rows,
 		features: features.rows[0],
 		constraints: constraints.rows[0],
 		pricing: pricing.rows[0],
@@ -87,20 +79,18 @@ async function snapshotProvider(id: string) {
 	};
 }
 
-// All six tables the aggregate writes to. The atomicity tests below compare
+// All five tables the aggregate writes to. The atomicity tests below compare
 // this whole shape, so a table added to the write path and forgotten here
 // would stop being covered.
 async function tableCounts() {
 	const [
 		providersCount,
-		accessMethodsCount,
 		featuresCount,
 		constraintsCount,
 		pricingCount,
 		certificatesCount,
 	] = await Promise.all([
 		pool.query("SELECT count(*) FROM providers"),
-		pool.query("SELECT count(*) FROM provider_access_methods"),
 		pool.query("SELECT count(*) FROM provider_features"),
 		pool.query("SELECT count(*) FROM provider_constraints"),
 		pool.query("SELECT count(*) FROM provider_pricing"),
@@ -109,7 +99,6 @@ async function tableCounts() {
 
 	return {
 		providers: Number(providersCount.rows[0].count),
-		accessMethods: Number(accessMethodsCount.rows[0].count),
 		features: Number(featuresCount.rows[0].count),
 		constraints: Number(constraintsCount.rows[0].count),
 		pricing: Number(pricingCount.rows[0].count),
@@ -194,13 +183,8 @@ describe("POST /providers — happy path", () => {
 			modifiedAt: null,
 		});
 		expect(res.body.id).toBeDefined();
-		expect(res.body.accessMethods).toEqual([
-			{
-				id: expect.any(String),
-				communicationMethodId: 1,
-				url: "https://routes.googleapis.com/x",
-			},
-		]);
+		expect(res.body.communicationMethodId).toBe(HTTP);
+		expect(res.body.connectionUrl).toBe("https://routes.googleapis.com/x");
 	});
 
 	// numeric columns come back as strings unless drizzle is told
@@ -229,47 +213,39 @@ describe("POST /providers — happy path", () => {
 		expect(res.body.maxAsyncWaypoints).toBe(10000);
 	});
 
-	it("accepts two access methods sharing a communicationMethodId with different urls (201)", async () => {
+	// Scheme-permissive on purpose: a Protocol Buffers endpoint is host:port,
+	// not an http(s) URL.
+	it("accepts a host:port connection url for Protocol Buffers (201)", async () => {
 		const res = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-				{ communicationMethodId: 1, url: "https://b.example.com" },
-			],
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "routeoptimization.googleapis.com:443",
 		});
 
 		expect(res.status).toBe(201);
-		expect(res.body.accessMethods).toHaveLength(2);
+		expect(res.body.communicationMethodId).toBe(PROTOCOL_BUFFERS);
+		expect(res.body.connectionUrl).toBe("routeoptimization.googleapis.com:443");
 	});
 });
 
 describe("POST /providers — schema validation (422)", () => {
-	it("rejects zero access methods (PROV-03)", async () => {
-		const res = await createProvider({ accessMethods: [] });
+	it("rejects a missing connectionUrl (PROV-04)", async () => {
+		const { connectionUrl, ...payload } = providerPayload();
+		const res = await agent.post("/providers").send(payload);
 		expect(res.status).toBe(422);
 	});
 
-	it("rejects an invalid url (PROV-04)", async () => {
-		const res = await createProvider({
-			accessMethods: [{ communicationMethodId: 1, url: "not a url" }],
-		});
+	it("rejects an invalid connectionUrl (PROV-04)", async () => {
+		const res = await createProvider({ connectionUrl: "not a url" });
 		expect(res.status).toBe(422);
 	});
 
 	it("rejects a non-positive communicationMethodId (PROV-04)", async () => {
-		const res = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: -1, url: "https://a.example.com" },
-			],
-		});
+		const res = await createProvider({ communicationMethodId: -1 });
 		expect(res.status).toBe(422);
 	});
 
 	it("rejects a fractional communicationMethodId (PROV-04)", async () => {
-		const res = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 1.5, url: "https://a.example.com" },
-			],
-		});
+		const res = await createProvider({ communicationMethodId: 1.5 });
 		expect(res.status).toBe(422);
 	});
 
@@ -329,12 +305,9 @@ describe("POST /providers — schema validation (422)", () => {
 		expect(res.status).toBe(422);
 	});
 
-	it("rejects a duplicate (communicationMethodId, url) pair", async () => {
+	it("rejects a connectionUrl longer than 2048 characters", async () => {
 		const res = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-			],
+			connectionUrl: `https://example.com/${"a".repeat(2049 - "https://example.com/".length)}`,
 		});
 		expect(res.status).toBe(422);
 	});
@@ -354,11 +327,7 @@ describe("POST /providers — service-level errors", () => {
 	it("rejects a well-formed but unknown communicationMethodId (400) with nothing persisted (PROV-24)", async () => {
 		const before = await tableCounts();
 
-		const res = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 999, url: "https://a.example.com" },
-			],
-		});
+		const res = await createProvider({ communicationMethodId: 999 });
 
 		expect(res.status).toBe(400);
 		expect(await tableCounts()).toEqual(before);
@@ -413,7 +382,6 @@ describe("POST /providers — atomicity", () => {
 
 		expect(await tableCounts()).toEqual({
 			providers: 0,
-			accessMethods: 0,
 			features: 0,
 			constraints: 0,
 			pricing: 0,
@@ -426,13 +394,6 @@ async function softDeleteProvider(id: string): Promise<void> {
 	await pool.query("UPDATE providers SET deleted_at = now() WHERE id = $1", [
 		id,
 	]);
-}
-
-async function softDeleteAccessMethod(id: string): Promise<void> {
-	await pool.query(
-		"UPDATE provider_access_methods SET deleted_at = now() WHERE id = $1",
-		[id],
-	);
 }
 
 describe("GET /providers — listing", () => {
@@ -458,13 +419,10 @@ describe("GET /providers — listing", () => {
 			price: 0.005,
 			securityCertificateIds: [ISO_27001, SOC2],
 		});
-		expect(res.body.items[0].accessMethods).toEqual([
-			{
-				id: expect.any(String),
-				communicationMethodId: 1,
-				url: "https://routes.googleapis.com/x",
-			},
-		]);
+		expect(res.body.items[0].communicationMethodId).toBe(HTTP);
+		expect(res.body.items[0].connectionUrl).toBe(
+			"https://routes.googleapis.com/x",
+		);
 	});
 
 	it("returns empty items and a null nextCursor when the table is empty (PROV-09)", async () => {
@@ -539,28 +497,32 @@ describe("GET /providers — pagination", () => {
 });
 
 describe("GET /providers — aggregate rendering", () => {
-	it("renders a provider with 2 access methods and one with 0 active methods correctly", async () => {
-		const twoMethods = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-				{ communicationMethodId: 2, url: "host:50051" },
-			],
+	// The batch assemble groups four side queries by provider id; this is the
+	// case where mixing them up between rows on a page would show.
+	it("renders each provider on the page with its own connection", async () => {
+		const http = await createProvider({
+			communicationMethodId: HTTP,
+			connectionUrl: "https://a.example.com",
 		});
-		const zeroMethods = await createProvider();
-		await softDeleteAccessMethod(zeroMethods.body.accessMethods[0].id);
+		const grpc = await createProvider({
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "host:50051",
+		});
 
 		const res = await agent.get("/providers");
 
 		expect(res.status).toBe(200);
-		const twoMethodsItem = res.body.items.find(
-			(item: { id: string }) => item.id === twoMethods.body.id,
-		);
-		const zeroMethodsItem = res.body.items.find(
-			(item: { id: string }) => item.id === zeroMethods.body.id,
-		);
+		const find = (id: string) =>
+			res.body.items.find((item: { id: string }) => item.id === id);
 
-		expect(twoMethodsItem.accessMethods).toHaveLength(2);
-		expect(zeroMethodsItem.accessMethods).toEqual([]);
+		expect(find(http.body.id)).toMatchObject({
+			communicationMethodId: HTTP,
+			connectionUrl: "https://a.example.com",
+		});
+		expect(find(grpc.body.id)).toMatchObject({
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "host:50051",
+		});
 	});
 });
 
@@ -608,44 +570,42 @@ describe("PUT /providers/:id — happy path", () => {
 		expect(rows.rows).toHaveLength(0);
 	});
 
-	it("soft-deletes a removed access method while the provider keeps at least one active method (PROV-11)", async () => {
+	it("repoints the connection to a different method and url", async () => {
 		const created = await createProvider({
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-				{ communicationMethodId: 2, url: "host:50051" },
-			],
+			communicationMethodId: HTTP,
+			connectionUrl: "https://a.example.com",
 		});
-		const [kept, removed] = created.body.accessMethods;
 
 		const res = await updateProvider(created.body.id, {
-			accessMethods: [
-				{
-					id: kept.id,
-					communicationMethodId: kept.communicationMethodId,
-					url: kept.url,
-				},
-			],
+			name: created.body.name,
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "host:50051",
 		});
 
 		expect(res.status).toBe(200);
-		expect(res.body.accessMethods).toEqual([
-			{ id: kept.id, communicationMethodId: 1, url: "https://a.example.com" },
-		]);
+		expect(res.body.communicationMethodId).toBe(PROTOCOL_BUFFERS);
+		expect(res.body.connectionUrl).toBe("host:50051");
 
-		const removedRow = await pool.query(
-			"SELECT deleted_at FROM provider_access_methods WHERE id = $1",
-			[removed.id],
+		const row = await pool.query(
+			"SELECT communication_method_id, connection_url FROM providers WHERE id = $1",
+			[created.body.id],
 		);
-		expect(removedRow.rows[0].deleted_at).not.toBeNull();
+		expect(row.rows[0]).toEqual({
+			communication_method_id: PROTOCOL_BUFFERS,
+			connection_url: "host:50051",
+		});
 	});
 });
 
 describe("PUT /providers/:id — schema validation (422)", () => {
-	it("rejects zero access methods and changes nothing (PROV-12)", async () => {
+	it("rejects an invalid connectionUrl and changes nothing (PROV-12)", async () => {
 		const created = await createProvider();
 		const before = await snapshotProvider(created.body.id);
 
-		const res = await updateProvider(created.body.id, { accessMethods: [] });
+		const res = await updateProvider(created.body.id, {
+			name: created.body.name,
+			connectionUrl: "not a url",
+		});
 
 		expect(res.status).toBe(422);
 		expect(await snapshotProvider(created.body.id)).toEqual(before);
@@ -709,21 +669,20 @@ describe("PUT /providers/:id — atomicity", () => {
 	});
 });
 
-describe("PUT /providers/:id — access-method diff", () => {
-	it("a foreign access-method id does not mutate the other provider (R-08)", async () => {
+describe("PUT /providers/:id — isolation", () => {
+	// The N-model needed a tenancy guard here (a foreign access-method id had
+	// to not touch another provider, R-08). With the connection on the
+	// provider row the WHERE clause is the provider id itself, so the bug
+	// class is gone; this keeps the isolation property under test anyway.
+	it("updating one provider leaves another untouched", async () => {
 		const providerA = await createProvider();
 		const providerB = await createProvider();
-		const foreignAccessMethodId = providerA.body.accessMethods[0].id;
 		const before = await snapshotProvider(providerA.body.id);
 
 		await updateProvider(providerB.body.id, {
-			accessMethods: [
-				{
-					id: foreignAccessMethodId,
-					communicationMethodId: 2,
-					url: "host:50051",
-				},
-			],
+			name: providerB.body.name,
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "host:50051",
 		});
 
 		expect(await snapshotProvider(providerA.body.id)).toEqual(before);
@@ -776,15 +735,8 @@ describe("DELETE /providers/:id — not found", () => {
 describe("DELETE /providers/:id — soft-delete semantics", () => {
 	it("leaves sub-rows in the DB but unreachable through the API (R-06)", async () => {
 		const created = await createProvider();
-		const accessMethodId = created.body.accessMethods[0].id;
 
 		await agent.delete(`/providers/${created.body.id}`);
-
-		const accessMethodRow = await pool.query(
-			"SELECT id FROM provider_access_methods WHERE id = $1",
-			[accessMethodId],
-		);
-		expect(accessMethodRow.rows).toHaveLength(1);
 
 		const featuresRow = await pool.query(
 			"SELECT id FROM provider_features WHERE provider_id = $1",

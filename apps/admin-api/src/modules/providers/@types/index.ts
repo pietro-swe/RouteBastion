@@ -14,6 +14,8 @@ export type ReferenceData = {
 
 type ProviderConfiguration = {
 	adapterId: number;
+	communicationMethodId: number;
+	connectionUrl: string;
 	supportsAsyncOperations: boolean;
 	supportsTextualAddress: boolean;
 	maxSyncWaypoints: number;
@@ -27,24 +29,19 @@ type ProviderConfiguration = {
 export type ProviderAggregate = ProviderConfiguration & {
 	id: string;
 	name: string;
-	accessMethods: { id: string; communicationMethodId: number; url: string }[];
 	createdAt: Date;
 	modifiedAt: Date | null;
 	deletedAt: Date | null;
 };
 
-export type CreateProviderData = ProviderConfiguration & {
+/**
+ * One type for both writes. Create and update carried different shapes only
+ * because an access method had a row identity the update had to preserve
+ * (`id?`); with the connection collapsed onto the provider (AD-040), the two
+ * payloads are the same thing.
+ */
+export type WriteProviderData = ProviderConfiguration & {
 	name: string;
-	accessMethods: { communicationMethodId: number; url: string }[];
-};
-
-export type UpdateProviderData = ProviderConfiguration & {
-	name: string;
-	accessMethods: {
-		id?: string;
-		communicationMethodId: number;
-		url: string;
-	}[];
 };
 
 export type ProvidersCursor = {

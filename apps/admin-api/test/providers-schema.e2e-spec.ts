@@ -4,14 +4,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 let pool: Pool;
 
 const GOOGLE_ROUTES_ADAPTER_ID = 2;
+const HTTP_METHOD_ID = 1;
+const CONNECTION_URL = "https://routes.googleapis.com/x";
 
 async function insertProvider(
 	name: string,
 	deletedAt: Date | null = null,
 ): Promise<{ id: string }> {
 	const result = await pool.query<{ id: string }>(
-		`INSERT INTO providers (name, adapter_id, deleted_at) VALUES ($1, $2, $3) RETURNING id`,
-		[name, GOOGLE_ROUTES_ADAPTER_ID, deletedAt],
+		`INSERT INTO providers (name, adapter_id, communication_method_id, connection_url, deleted_at)
+		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		[name, GOOGLE_ROUTES_ADAPTER_ID, HTTP_METHOD_ID, CONNECTION_URL, deletedAt],
 	);
 	return result.rows[0];
 }
@@ -102,19 +105,39 @@ describe("providers schema — communication_methods lookup table", () => {
 		expect(result.rows).toEqual([]);
 	});
 
-	it("provider_access_methods.communication_method_id is an integer column", async () => {
-		const columnResult = await pool.query<{ data_type: string }>(
-			`SELECT data_type FROM information_schema.columns
-			 WHERE table_name = 'provider_access_methods'
-			   AND column_name = 'communication_method_id'`,
+	it("providers carries the connection, and provider_access_methods is gone (AD-040)", async () => {
+		const columns = await pool.query<{
+			column_name: string;
+			data_type: string;
+			is_nullable: string;
+		}>(
+			`SELECT column_name, data_type, is_nullable
+			   FROM information_schema.columns
+			  WHERE table_name = 'providers'
+			    AND column_name IN ('communication_method_id', 'connection_url')
+			  ORDER BY column_name`,
 		);
-		expect(columnResult.rows).toEqual([{ data_type: "integer" }]);
+		expect(columns.rows).toEqual([
+			{
+				column_name: "communication_method_id",
+				data_type: "integer",
+				is_nullable: "NO",
+			},
+			{ column_name: "connection_url", data_type: "text", is_nullable: "NO" },
+		]);
+
+		// The discriminating assertion: dropping the table is what makes the
+		// two columns above a collapse rather than a duplication.
+		const dropped = await pool.query(
+			`SELECT to_regclass('public.provider_access_methods') AS relation`,
+		);
+		expect(dropped.rows[0].relation).toBeNull();
 	});
 
-	it("provider_access_methods.communication_method_id has an FK constraint to communication_methods(id)", async () => {
+	it("providers.communication_method_id has an FK constraint to communication_methods(id)", async () => {
 		await expect(
 			hasForeignKey(
-				"provider_access_methods",
+				"providers",
 				"communication_method_id",
 				"communication_methods",
 			),
@@ -179,7 +202,9 @@ describe("providers schema — adapters lookup table", () => {
 	it("rejects a provider pointing at an unknown adapter", async () => {
 		await expect(
 			pool.query(
-				`INSERT INTO providers (name, adapter_id) VALUES ('Ghost', 999)`,
+				`INSERT INTO providers (name, adapter_id, communication_method_id, connection_url)
+				 VALUES ('Ghost', 999, $1, $2)`,
+				[HTTP_METHOD_ID, CONNECTION_URL],
 			),
 		).rejects.toMatchObject({ code: "23503" });
 	});

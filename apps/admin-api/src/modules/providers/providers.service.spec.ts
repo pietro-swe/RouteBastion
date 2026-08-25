@@ -38,14 +38,9 @@ function makeProvider(
 	return {
 		id: "018f8c2a-0000-7000-8000-000000000000",
 		name: "Acme Routing",
-		accessMethods: [
-			{
-				id: "018f8c2a-0000-7000-8000-000000000001",
-				communicationMethodId: 1,
-				url: "https://routes.googleapis.com/x",
-			},
-		],
 		adapterId: 2,
+		communicationMethodId: 1,
+		connectionUrl: "https://routes.googleapis.com/x",
 		supportsAsyncOperations: false,
 		supportsTextualAddress: true,
 		maxSyncWaypoints: 25,
@@ -76,9 +71,8 @@ function makeRepo(): ProvidersRepository {
 const validInput = {
 	name: "Acme Routing",
 	adapterId: 2,
-	accessMethods: [
-		{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
-	],
+	communicationMethodId: 1,
+	connectionUrl: "https://routes.googleapis.com/x",
 	supportsAsyncOperations: false,
 	supportsTextualAddress: true,
 	maxSyncWaypoints: 25,
@@ -105,30 +99,15 @@ describe("ProvidersService.create — lookup reference validation", () => {
 		service = makeService(repo);
 	});
 
-	it("rejects an unknown communicationMethodId with ValidationException", async () => {
+	it("rejects an unknown communicationMethodId, naming it", async () => {
 		const [error, output] = await service.create({
 			...validInput,
-			accessMethods: [
-				{ communicationMethodId: 999, url: "https://a.example.com" },
-			],
+			communicationMethodId: 999,
 		});
 
 		expect(output).toBeNull();
 		expect(error).toBeInstanceOf(ValidationException);
-		expect(repo.createAggregate).not.toHaveBeenCalled();
-	});
-
-	it("rejects when one of several communicationMethodIds is unknown, even if others exist", async () => {
-		const [error, output] = await service.create({
-			...validInput,
-			accessMethods: [
-				{ communicationMethodId: 1, url: "https://a.example.com" },
-				{ communicationMethodId: 999, url: "https://b.example.com" },
-			],
-		});
-
-		expect(output).toBeNull();
-		expect(error).toBeInstanceOf(ValidationException);
+		expect(error?.message).toContain("communicationMethodId: 999");
 		expect(repo.createAggregate).not.toHaveBeenCalled();
 	});
 
@@ -234,6 +213,8 @@ describe("ProvidersService.create — happy path", () => {
 			expect.objectContaining({
 				name: "Acme Routing",
 				adapterId: 2,
+				communicationMethodId: 1,
+				connectionUrl: "https://routes.googleapis.com/x",
 				supportsAsyncOperations: false,
 				supportsTextualAddress: true,
 				maxSyncWaypoints: 25,
@@ -255,14 +236,9 @@ describe("ProvidersService.create — happy path", () => {
 		expect(output).toEqual({
 			id: "018f8c2a-0000-7000-8000-000000000000",
 			name: "Acme Routing",
-			accessMethods: [
-				{
-					id: "018f8c2a-0000-7000-8000-000000000001",
-					communicationMethodId: 1,
-					url: "https://routes.googleapis.com/x",
-				},
-			],
 			adapterId: 2,
+			communicationMethodId: 1,
+			connectionUrl: "https://routes.googleapis.com/x",
 			supportsAsyncOperations: false,
 			supportsTextualAddress: true,
 			maxSyncWaypoints: 25,
@@ -358,9 +334,7 @@ describe("ProvidersService.update — existence & lookup references", () => {
 	it("rejects an unknown communicationMethodId with ValidationException", async () => {
 		const [error, output] = await service.update(updateId, {
 			...validInput,
-			accessMethods: [
-				{ communicationMethodId: 999, url: "https://a.example.com" },
-			],
+			communicationMethodId: 999,
 		});
 
 		expect(output).toBeNull();
