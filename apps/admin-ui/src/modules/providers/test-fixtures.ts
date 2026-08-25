@@ -5,6 +5,8 @@ import type {
 } from "@route-bastion/contracts";
 
 // The seeded lookup ids the Admin API ships with.
+export const HTTP = 1;
+export const PROTOCOL_BUFFERS = 2;
 export const GOOGLE_ROUTES = 2;
 export const PER_WAYPOINT = 2;
 export const ISO_27001 = 1;
@@ -43,9 +45,8 @@ export function makeProvider(overrides: Partial<Provider> = {}): Provider {
 		id: "1",
 		name: "Acme Routing",
 		adapterId: GOOGLE_ROUTES,
-		accessMethods: [
-			{ id: "am1", communicationMethodId: 1, url: "https://a.example.com" },
-		],
+		communicationMethodId: HTTP,
+		connectionUrl: "https://a.example.com",
 		supportsAsyncOperations: false,
 		supportsTextualAddress: true,
 		maxSyncWaypoints: 25,
@@ -66,7 +67,8 @@ export function makeProviderInput(
 	return {
 		name: "Acme Routing",
 		adapterId: GOOGLE_ROUTES,
-		accessMethods: [{ communicationMethodId: 1, url: "https://a.example.com" }],
+		communicationMethodId: HTTP,
+		connectionUrl: "https://a.example.com",
 		supportsAsyncOperations: false,
 		supportsTextualAddress: true,
 		maxSyncWaypoints: 25,

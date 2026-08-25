@@ -92,14 +92,11 @@ function openDelete(provider: Provider) {
 				</template>
 			</Column>
 
-			<Column header="Métodos de acesso">
+			<Column header="Conexão">
 				<template #body="{ data }">
-					<div class="flex flex-wrap gap-1" data-testid="access-methods-cell">
-						<Tag
-							v-for="accessMethod in data.accessMethods"
-							:key="accessMethod.id"
-							:value="store.methodLabel(accessMethod.communicationMethodId)"
-						/>
+					<div class="flex items-center gap-2" data-testid="connection-cell">
+						<Tag :value="store.methodLabel(data.communicationMethodId)" />
+						<span class="text-surface-500">{{ data.connectionUrl }}</span>
 					</div>
 				</template>
 			</Column>

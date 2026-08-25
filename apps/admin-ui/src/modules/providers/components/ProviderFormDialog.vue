@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Form } from "@primevue/forms";
 import { zodResolver } from "@primevue/forms/resolvers/zod";
-import type { Provider } from "@route-bastion/contracts";
+import {
+	createProviderInputSchema,
+	type Provider,
+} from "@route-bastion/contracts";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputNumber from "primevue/inputnumber";
@@ -12,13 +15,6 @@ import Select from "primevue/select";
 import ToggleSwitch from "primevue/toggleswitch";
 import { useToast } from "primevue/usetoast";
 import { computed, reactive, ref, watch } from "vue";
-import {
-	type AccessMethodRow,
-	accessMethodsSchema,
-	mapIssuesByIndex,
-	providerFormSchema,
-	toProviderInput,
-} from "@/modules/providers/form";
 import { useProvidersStore } from "@/modules/providers/stores/providers.store";
 
 const props = defineProps<{
@@ -34,12 +30,14 @@ const emit = defineEmits<{
 
 const store = useProvidersStore();
 const toast = useToast();
-const resolver = zodResolver(providerFormSchema);
+const resolver = zodResolver(createProviderInputSchema);
 const submitting = ref(false);
 
 const initialValues = reactive({
 	name: "",
 	adapterId: null as number | null,
+	communicationMethodId: null as number | null,
+	connectionUrl: "",
 	supportsAsyncOperations: false,
 	supportsTextualAddress: false,
 	maxSyncWaypoints: 1,
@@ -50,34 +48,6 @@ const initialValues = reactive({
 	securityCertificateIds: [] as number[],
 });
 
-const rows = ref<AccessMethodRow[]>([]);
-const rowErrors = ref<Record<number, string>>({});
-let nextRowKey = 0;
-
-function emptyRow(): AccessMethodRow {
-	nextRowKey++;
-	return { key: nextRowKey, id: null, communicationMethodId: null, url: "" };
-}
-
-function addRow() {
-	rows.value.push(emptyRow());
-}
-
-function removeRow(index: number) {
-	rows.value.splice(index, 1);
-
-	const nextErrors: Record<number, string> = {};
-	for (const [key, message] of Object.entries(rowErrors.value)) {
-		const rowIndex = Number(key);
-		if (rowIndex < index) {
-			nextErrors[rowIndex] = message;
-		} else if (rowIndex > index) {
-			nextErrors[rowIndex - 1] = message;
-		}
-	}
-	rowErrors.value = nextErrors;
-}
-
 watch(
 	() => props.visible,
 	(open) => {
@@ -85,11 +55,11 @@ watch(
 			return;
 		}
 
-		nextRowKey = 0;
-		rowErrors.value = {};
-
 		initialValues.name = props.provider?.name ?? "";
 		initialValues.adapterId = props.provider?.adapterId ?? null;
+		initialValues.communicationMethodId =
+			props.provider?.communicationMethodId ?? null;
+		initialValues.connectionUrl = props.provider?.connectionUrl ?? "";
 		initialValues.supportsAsyncOperations =
 			props.provider?.supportsAsyncOperations ?? false;
 		initialValues.supportsTextualAddress =
@@ -102,18 +72,6 @@ watch(
 		initialValues.securityCertificateIds = [
 			...(props.provider?.securityCertificateIds ?? []),
 		];
-
-		rows.value = props.provider
-			? props.provider.accessMethods.map((accessMethod) => {
-					nextRowKey++;
-					return {
-						key: nextRowKey,
-						id: accessMethod.id,
-						communicationMethodId: accessMethod.communicationMethodId,
-						url: accessMethod.url,
-					};
-				})
-			: [emptyRow()];
 	},
 	{ immediate: true },
 );
@@ -126,26 +84,17 @@ async function onSubmit(event: {
 	valid: boolean;
 	values: Record<string, unknown>;
 }) {
-	const accessMethodsResult = accessMethodsSchema.safeParse(rows.value);
-
-	rowErrors.value = accessMethodsResult.success
-		? {}
-		: mapIssuesByIndex(accessMethodsResult.error.issues);
-
-	if (!(event.valid && accessMethodsResult.success) || submitting.value) {
+	if (!event.valid || submitting.value) {
 		return;
 	}
 
 	submitting.value = true;
 
 	try {
-		// The resolver IS providerFormSchema, so event.valid already implies
-		// this parses. Going through the schema instead of casting each field
-		// keeps a newly added field from being silently dropped here.
-		const input = toProviderInput(
-			providerFormSchema.parse(event.values),
-			rows.value,
-		);
+		// The resolver IS this schema, so event.valid already implies the parse
+		// succeeds. Going through it instead of casting each field keeps a
+		// newly added field from being silently dropped here.
+		const input = createProviderInputSchema.parse(event.values);
 
 		if (props.mode === "create") {
 			await store.create(input);
@@ -227,6 +176,57 @@ async function onSubmit(event: {
 									variant="simple"
 								>
 									{{ $form.adapterId.error?.message }}
+								</Message>
+							</div>
+						</div>
+					</section>
+
+					<section class="flex flex-col gap-3">
+						<h3 class="text-sm font-semibold uppercase text-surface-500">
+							Conexão
+						</h3>
+
+						<div class="grid grid-cols-2 gap-4">
+							<div class="flex flex-col gap-1">
+								<label for="communicationMethodId">Método de comunicação</label>
+								<Select
+									input-id="communicationMethodId"
+									name="communicationMethodId"
+									:options="store.communicationMethods"
+									option-label="label"
+									option-value="id"
+									placeholder="Selecione o método"
+									data-testid="field-method"
+								/>
+								<Message
+									v-if="$form.communicationMethodId?.invalid"
+									severity="error"
+									size="small"
+									variant="simple"
+									data-testid="error-communication-method"
+								>
+									{{ $form.communicationMethodId.error?.message }}
+								</Message>
+							</div>
+
+							<div class="flex flex-col gap-1">
+								<label for="connectionUrl">URL</label>
+								<!-- Scheme-permissive: a Protocol Buffers endpoint is a
+									host:port pair, not an http(s) URL. -->
+								<InputText
+									id="connectionUrl"
+									name="connectionUrl"
+									placeholder="https://… ou host:porta"
+									data-testid="field-url"
+								/>
+								<Message
+									v-if="$form.connectionUrl?.invalid"
+									severity="error"
+									size="small"
+									variant="simple"
+									data-testid="error-connection-url"
+								>
+									{{ $form.connectionUrl.error?.message }}
 								</Message>
 							</div>
 						</div>
@@ -393,57 +393,6 @@ async function onSubmit(event: {
 						/>
 					</section>
 
-					<div class="flex flex-col gap-2" data-testid="access-methods">
-						<label>Métodos de acesso</label>
-
-						<div
-							v-for="(row, index) in rows"
-							:key="row.key"
-							class="flex items-start gap-2"
-							:data-testid="`access-method-row-${index}`"
-						>
-							<Select
-								v-model="row.communicationMethodId"
-								:options="store.communicationMethods"
-								option-label="label"
-								option-value="id"
-								placeholder="Método"
-								:data-testid="`field-method-${index}`"
-							/>
-							<InputText
-								v-model="row.url"
-								placeholder="URL"
-								:data-testid="`field-url-${index}`"
-							/>
-							<Button
-								icon="pi pi-trash"
-								severity="secondary"
-								type="button"
-								:data-testid="`remove-access-method-${index}`"
-								@click="removeRow(index)"
-							/>
-						</div>
-
-						<Message
-							v-for="(message, index) in rowErrors"
-							:key="index"
-							severity="error"
-							size="small"
-							variant="simple"
-							:data-testid="`row-error-${index}`"
-						>
-							{{ message }}
-						</Message>
-
-						<Button
-							label="Adicionar método"
-							icon="pi pi-plus"
-							severity="secondary"
-							type="button"
-							data-testid="add-access-method"
-							@click="addRow"
-						/>
-					</div>
 				</div>
 
 				<div class="mt-6 flex justify-end gap-2">

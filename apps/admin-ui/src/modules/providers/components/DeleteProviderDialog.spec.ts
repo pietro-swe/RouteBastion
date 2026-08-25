@@ -26,7 +26,6 @@ const DialogStub = { props: ["visible"], template: `<div><slot /></div>` };
 
 const provider = makeProvider({
 	id: "018f8c2a-0000-7000-8000-000000000000",
-	accessMethods: [],
 });
 
 function mountDialog() {

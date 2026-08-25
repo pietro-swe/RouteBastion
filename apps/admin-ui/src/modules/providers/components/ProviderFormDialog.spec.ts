@@ -10,6 +10,7 @@ import { useProvidersStore } from "@/modules/providers/stores/providers.store";
 import {
 	makeProvider as makeBaseProvider,
 	makeReferenceData,
+	PROTOCOL_BUFFERS,
 } from "@/modules/providers/test-fixtures";
 import ProviderFormDialog from "./ProviderFormDialog.vue";
 
@@ -31,34 +32,20 @@ const DialogStub = {
 const REFERENCE_DATA = makeReferenceData();
 
 const PROVIDER_ID = "018f8c2a-0000-7000-8000-000000000000";
-const ACCESS_METHOD_ID = "018f8c2a-0000-7000-8000-000000000001";
-const KEEP_ID = "018f8c2a-0000-7000-8000-000000000002";
-const DROP_ID = "018f8c2a-0000-7000-8000-000000000003";
 
 function makeProvider(overrides: Partial<Provider> = {}): Provider {
 	return makeBaseProvider({
 		id: PROVIDER_ID,
-		accessMethods: [
-			{
-				id: ACCESS_METHOD_ID,
-				communicationMethodId: 1,
-				url: "https://a.example.com",
-			},
-		],
 		supportsAsyncOperations: true,
 		maxAsyncWaypoints: 10000,
 		...overrides,
 	});
 }
 
-// There are Selects for adapter and price type before the repeater now, so
-// index-based lookups would silently grab the wrong one.
+// The dialog has four Selects, so positional lookups would silently grab the
+// wrong one.
 function byTestId(wrapper: ReturnType<typeof mountDialog>, testId: string) {
 	return wrapper.findComponent<typeof Select>(`[data-testid="${testId}"]`);
-}
-
-function methodSelect(wrapper: ReturnType<typeof mountDialog>, index: number) {
-	return byTestId(wrapper, `field-method-${index}`);
 }
 
 function mountDialog(props: {
@@ -119,10 +106,8 @@ describe("ProviderFormDialog — rendering", () => {
 		const nameInput = wrapper.find<HTMLInputElement>("input#name");
 		expect(nameInput.element.value).toBe("Acme Routing");
 
-		const rows = wrapper.findAll('[data-testid^="access-method-row-"]');
-		expect(rows).toHaveLength(1);
-
-		expect(methodSelect(wrapper, 0).props("modelValue")).toBe(1);
+		const urlInput = wrapper.find<HTMLInputElement>("input#connectionUrl");
+		expect(urlInput.element.value).toBe("https://a.example.com");
 	});
 
 	it("prefills every configuration field in edit mode", async () => {
@@ -136,6 +121,8 @@ describe("ProviderFormDialog — rendering", () => {
 		expect(input).toMatchObject({
 			name: provider.name,
 			adapterId: provider.adapterId,
+			communicationMethodId: provider.communicationMethodId,
+			connectionUrl: provider.connectionUrl,
 			supportsAsyncOperations: provider.supportsAsyncOperations,
 			supportsTextualAddress: provider.supportsTextualAddress,
 			maxSyncWaypoints: provider.maxSyncWaypoints,
@@ -184,7 +171,7 @@ describe("ProviderFormDialog — select options (PROV-25)", () => {
 			provider: null,
 		});
 
-		expect(methodSelect(wrapper, 0).props("options")).toEqual(
+		expect(byTestId(wrapper, "field-method").props("options")).toEqual(
 			REFERENCE_DATA.communicationMethods,
 		);
 	});
@@ -208,56 +195,6 @@ describe("ProviderFormDialog — select options (PROV-25)", () => {
 	});
 });
 
-describe("ProviderFormDialog — repeater", () => {
-	it("adding a row renders another repeater entry", async () => {
-		const wrapper = mountDialog({
-			visible: true,
-			mode: "create",
-			provider: null,
-		});
-
-		expect(wrapper.findAll('[data-testid^="access-method-row-"]')).toHaveLength(
-			1,
-		);
-
-		await wrapper.find('[data-testid="add-access-method"]').trigger("click");
-
-		expect(wrapper.findAll('[data-testid^="access-method-row-"]')).toHaveLength(
-			2,
-		);
-	});
-
-	it("removing a row excludes it from the submitted payload (R-01 discriminator)", async () => {
-		const provider = makeProvider({
-			accessMethods: [
-				{
-					id: KEEP_ID,
-					communicationMethodId: 1,
-					url: "https://keep.example.com",
-				},
-				{ id: DROP_ID, communicationMethodId: 2, url: "host:50051" },
-			],
-		});
-		const wrapper = mountDialog({ visible: true, mode: "edit", provider });
-
-		await wrapper
-			.find('[data-testid="remove-access-method-1"]')
-			.trigger("click");
-
-		await wrapper.find("form").trigger("submit");
-		await vi.waitFor(() => expect(ProvidersService.update).toHaveBeenCalled());
-
-		const [, input] = vi.mocked(ProvidersService.update).mock.calls[0]!;
-		expect(input.accessMethods).toEqual([
-			{
-				id: KEEP_ID,
-				communicationMethodId: 1,
-				url: "https://keep.example.com",
-			},
-		]);
-	});
-});
-
 describe("ProviderFormDialog — submit validation (PROV-20)", () => {
 	it("an invalid submit shows field-level errors and does not close the dialog", async () => {
 		const wrapper = mountDialog({
@@ -267,38 +204,38 @@ describe("ProviderFormDialog — submit validation (PROV-20)", () => {
 		});
 
 		await wrapper.find("form").trigger("submit");
+		// Successor to the repeater's row-error-0: without a named target
+		// here, "an invalid submit reports something" would stop being covered
+		// with no test turning red.
 		await vi.waitFor(() =>
-			expect(wrapper.find('[data-testid="row-error-0"]').exists()).toBe(true),
+			expect(
+				wrapper.find('[data-testid="error-connection-url"]').exists(),
+			).toBe(true),
 		);
 
 		expect(wrapper.emitted("update:visible")).toBeUndefined();
 	});
 
-	it("a valid submit emits the payload with id preserved on existing rows and absent on new ones", async () => {
-		const provider = makeProvider();
+	// host:port rather than an https url: the Protocol Buffers form has to
+	// survive the round trip through the form's own validation, not only the
+	// API's.
+	it("a valid submit sends the edited connection url", async () => {
+		const provider = makeProvider({
+			communicationMethodId: PROTOCOL_BUFFERS,
+			connectionUrl: "https://old.example.com",
+		});
 		const wrapper = mountDialog({ visible: true, mode: "edit", provider });
 
-		await wrapper.find('[data-testid="add-access-method"]').trigger("click");
 		await wrapper
-			.find('[data-testid="field-url-1"]')
-			.setValue("https://new.example.com");
-
-		const newSelect = methodSelect(wrapper, 1);
-		newSelect.vm.$emit("update:modelValue", 2);
-		await wrapper.vm.$nextTick();
+			.find('[data-testid="field-url"]')
+			.setValue("routes.googleapis.com:443");
 
 		await wrapper.find("form").trigger("submit");
 		await vi.waitFor(() => expect(ProvidersService.update).toHaveBeenCalled());
 
 		const [id, input] = vi.mocked(ProvidersService.update).mock.calls[0]!;
 		expect(id).toBe(PROVIDER_ID);
-		expect(input.accessMethods).toEqual([
-			{
-				id: ACCESS_METHOD_ID,
-				communicationMethodId: 1,
-				url: "https://a.example.com",
-			},
-			{ communicationMethodId: 2, url: "https://new.example.com" },
-		]);
+		expect(input.communicationMethodId).toBe(PROTOCOL_BUFFERS);
+		expect(input.connectionUrl).toBe("routes.googleapis.com:443");
 	});
 });
