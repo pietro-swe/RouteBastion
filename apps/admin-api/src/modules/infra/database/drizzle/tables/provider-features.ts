@@ -12,6 +12,8 @@ export const providerFeatures = pgTable(
 			.references(() => providers.id),
 
 		supportsAsyncOperations: boolean("supports_async_operations").notNull(),
+
+		supportsTextualAddress: boolean("supports_textual_address").notNull(),
 	},
 	(table) => [index("idx_provider_features_provider_id").on(table.providerId)],
 );

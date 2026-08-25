@@ -4,26 +4,31 @@ import { ValidationException } from "@Shared/exceptions/validation.exception";
 import { Result } from "@Types/result";
 import { Injectable } from "@nestjs/common";
 import type {
-	AccessMethodInput,
-	ListCommunicationMethodsOutput,
 	ListProvidersOutput,
 	ListProvidersQuery,
 	Provider as ProviderOutputDto,
+	ReferenceDataOutput,
 } from "@route-bastion/contracts";
-import type { ProviderAggregate } from "./@types";
+import type { ProviderAggregate, ReferenceData } from "./@types";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { CreateProviderInput } from "./inputs/create";
 import { UpdateProviderInput } from "./inputs/update";
 import { ProvidersRepository } from "./providers.repository";
 
+/** The subset of a provider payload that points at lookup rows. */
+type LookupReferences = {
+	adapterId: number;
+	priceTypeId: number;
+	securityCertificateIds: number[];
+	accessMethods: { communicationMethodId: number }[];
+};
+
 @Injectable()
 export class ProvidersService {
 	constructor(private readonly repository: ProvidersRepository) {}
 
-	async listCommunicationMethods(): Promise<ListCommunicationMethodsOutput> {
-		const items = await this.repository.listCommunicationMethods();
-
-		return { items };
+	async listReferenceData(): Promise<ReferenceDataOutput> {
+		return this.repository.listReferenceData();
 	}
 
 	async list(query: ListProvidersQuery): Promise<ListProvidersOutput> {
@@ -46,12 +51,10 @@ export class ProvidersService {
 	): Promise<
 		Result<AlreadyExistsException | ValidationException, ProviderOutputDto>
 	> {
-		const unknownId = await this.findUnknownCommunicationMethodId(
-			input.accessMethods,
-		);
+		const unknownReference = await this.findUnknownLookupReference(input);
 
-		if (unknownId) {
-			return [unknownId, null];
+		if (unknownReference) {
+			return [unknownReference, null];
 		}
 
 		const existing = await this.repository.getByName(input.name);
@@ -64,12 +67,7 @@ export class ProvidersService {
 		}
 
 		try {
-			const created = await this.repository.createAggregate({
-				name: input.name,
-				accessMethods: input.accessMethods,
-				supportsAsyncOperations: input.supportsAsyncOperations,
-				maxWaypointsPerRequest: input.maxWaypointsPerRequest,
-			});
+			const created = await this.repository.createAggregate(input);
 
 			return [null, toOutput(created)];
 		} catch (error) {
@@ -96,12 +94,10 @@ export class ProvidersService {
 			return [new NotFoundException("Provider not found"), null];
 		}
 
-		const unknownId = await this.findUnknownCommunicationMethodId(
-			input.accessMethods,
-		);
+		const unknownReference = await this.findUnknownLookupReference(input);
 
-		if (unknownId) {
-			return [unknownId, null];
+		if (unknownReference) {
+			return [unknownReference, null];
 		}
 
 		const nameChanged = input.name !== existing.name;
@@ -118,12 +114,7 @@ export class ProvidersService {
 		}
 
 		try {
-			const updated = await this.repository.updateAggregate(id, {
-				name: input.name,
-				accessMethods: input.accessMethods,
-				supportsAsyncOperations: input.supportsAsyncOperations,
-				maxWaypointsPerRequest: input.maxWaypointsPerRequest,
-			});
+			const updated = await this.repository.updateAggregate(id, input);
 
 			return [null, toOutput(updated)];
 		} catch (error) {
@@ -147,23 +138,55 @@ export class ProvidersService {
 		return [null, null];
 	}
 
-	private async findUnknownCommunicationMethodId(
-		accessMethods: AccessMethodInput[],
+	/**
+	 * Every id the payload points at must exist in its lookup table.
+	 *
+	 * Left to the database these would come back as foreign key violations —
+	 * a 500 carrying the driver's message, for what is plainly a bad request.
+	 * One reference-data read covers all four sets.
+	 */
+	private async findUnknownLookupReference(
+		input: LookupReferences,
 	): Promise<ValidationException | null> {
-		const methods = await this.repository.listCommunicationMethods();
-		const knownIds = new Set(methods.map((method) => method.id));
+		const reference = await this.repository.listReferenceData();
 
-		const unknownId = accessMethods.find(
-			(accessMethod) => !knownIds.has(accessMethod.communicationMethodId),
+		const known = (items: ReferenceData[keyof ReferenceData]): Set<number> =>
+			new Set(items.map((item) => item.id));
+
+		const knownCommunicationMethods = known(reference.communicationMethods);
+		const unknownAccessMethod = input.accessMethods.find(
+			(accessMethod) =>
+				!knownCommunicationMethods.has(accessMethod.communicationMethodId),
 		);
 
-		if (!unknownId) {
-			return null;
+		if (unknownAccessMethod) {
+			return new ValidationException(
+				`Unknown communicationMethodId: ${unknownAccessMethod.communicationMethodId}`,
+			);
 		}
 
-		return new ValidationException(
-			`Unknown communicationMethodId: ${unknownId.communicationMethodId}`,
+		if (!known(reference.adapters).has(input.adapterId)) {
+			return new ValidationException(`Unknown adapterId: ${input.adapterId}`);
+		}
+
+		if (!known(reference.priceTypes).has(input.priceTypeId)) {
+			return new ValidationException(
+				`Unknown priceTypeId: ${input.priceTypeId}`,
+			);
+		}
+
+		const knownCertificates = known(reference.securityCertificates);
+		const unknownCertificateId = input.securityCertificateIds.find(
+			(certificateId) => !knownCertificates.has(certificateId),
 		);
+
+		if (unknownCertificateId !== undefined) {
+			return new ValidationException(
+				`Unknown securityCertificateId: ${unknownCertificateId}`,
+			);
+		}
+
+		return null;
 	}
 }
 
@@ -171,13 +194,20 @@ function toOutput(provider: ProviderAggregate): ProviderOutputDto {
 	return {
 		id: provider.id,
 		name: provider.name,
+		adapterId: provider.adapterId,
 		accessMethods: provider.accessMethods.map((accessMethod) => ({
 			id: accessMethod.id,
 			communicationMethodId: accessMethod.communicationMethodId,
 			url: accessMethod.url,
 		})),
 		supportsAsyncOperations: provider.supportsAsyncOperations,
-		maxWaypointsPerRequest: provider.maxWaypointsPerRequest,
+		supportsTextualAddress: provider.supportsTextualAddress,
+		maxSyncWaypoints: provider.maxSyncWaypoints,
+		maxAsyncWaypoints: provider.maxAsyncWaypoints,
+		sla: provider.sla,
+		priceTypeId: provider.priceTypeId,
+		price: provider.price,
+		securityCertificateIds: provider.securityCertificateIds,
 		createdAt: provider.createdAt.toISOString(),
 		modifiedAt: provider.modifiedAt?.toISOString() ?? null,
 	};

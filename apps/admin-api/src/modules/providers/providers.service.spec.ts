@@ -7,11 +7,29 @@ import { encodeCursor } from "./cursor";
 import { ProvidersRepository } from "./providers.repository";
 import { ProvidersService } from "./providers.service";
 
-function makeCommunicationMethods() {
-	return [
-		{ id: 1, label: "HTTP" },
-		{ id: 2, label: "Protocol Buffers" },
-	];
+function makeReferenceData() {
+	return {
+		communicationMethods: [
+			{ id: 1, key: "HTTP", label: "HTTP" },
+			{ id: 2, key: "PROTOCOL_BUFFERS", label: "Protocol Buffers" },
+		],
+		adapters: [
+			{
+				id: 1,
+				key: "google-fleet-routing",
+				label: "Google Cloud Fleet Routing",
+			},
+			{ id: 2, key: "google-routes", label: "Google Maps Routes" },
+		],
+		priceTypes: [
+			{ id: 1, key: "PER_REQUEST", label: "Por requisição" },
+			{ id: 2, key: "PER_WAYPOINT", label: "Por waypoint" },
+		],
+		securityCertificates: [
+			{ id: 1, key: "ISO_IEC_27001", label: "ISO/IEC 27001" },
+			{ id: 5, key: "SOC2", label: "SOC 2" },
+		],
+	};
 }
 
 function makeProvider(
@@ -27,8 +45,15 @@ function makeProvider(
 				url: "https://routes.googleapis.com/x",
 			},
 		],
+		adapterId: 2,
 		supportsAsyncOperations: false,
-		maxWaypointsPerRequest: 25,
+		supportsTextualAddress: true,
+		maxSyncWaypoints: 25,
+		maxAsyncWaypoints: 0,
+		sla: 99.9,
+		priceTypeId: 2,
+		price: 0.005,
+		securityCertificateIds: [1, 5],
 		createdAt: new Date("2026-06-15T12:00:00.000Z"),
 		modifiedAt: null,
 		deletedAt: null,
@@ -44,29 +69,34 @@ function makeRepo(): ProvidersRepository {
 		createAggregate: vi.fn(),
 		updateAggregate: vi.fn(),
 		softDelete: vi.fn(),
-		listCommunicationMethods: vi.fn(),
+		listReferenceData: vi.fn(),
 	} as unknown as ProvidersRepository;
 }
 
 const validInput = {
 	name: "Acme Routing",
+	adapterId: 2,
 	accessMethods: [
 		{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
 	],
 	supportsAsyncOperations: false,
-	maxWaypointsPerRequest: 25,
+	supportsTextualAddress: true,
+	maxSyncWaypoints: 25,
+	maxAsyncWaypoints: 0,
+	sla: 99.9,
+	priceTypeId: 2,
+	price: 0.005,
+	securityCertificateIds: [1, 5],
 };
 
 function makeService(repo: ProvidersRepository): ProvidersService {
-	vi.mocked(repo.listCommunicationMethods).mockResolvedValue(
-		makeCommunicationMethods(),
-	);
+	vi.mocked(repo.listReferenceData).mockResolvedValue(makeReferenceData());
 	vi.mocked(repo.getByName).mockResolvedValue(null);
 
 	return new ProvidersService(repo);
 }
 
-describe("ProvidersService.create — communicationMethodId validation", () => {
+describe("ProvidersService.create — lookup reference validation", () => {
 	let repo: ProvidersRepository;
 	let service: ProvidersService;
 
@@ -100,6 +130,55 @@ describe("ProvidersService.create — communicationMethodId validation", () => {
 		expect(output).toBeNull();
 		expect(error).toBeInstanceOf(ValidationException);
 		expect(repo.createAggregate).not.toHaveBeenCalled();
+	});
+
+	it("rejects an unknown adapterId, naming it", async () => {
+		const [error, output] = await service.create({
+			...validInput,
+			adapterId: 999,
+		});
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(error?.message).toContain("adapterId: 999");
+		expect(repo.createAggregate).not.toHaveBeenCalled();
+	});
+
+	it("rejects an unknown priceTypeId, naming it", async () => {
+		const [error, output] = await service.create({
+			...validInput,
+			priceTypeId: 999,
+		});
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(error?.message).toContain("priceTypeId: 999");
+		expect(repo.createAggregate).not.toHaveBeenCalled();
+	});
+
+	it("rejects an unknown securityCertificateId even alongside known ones", async () => {
+		const [error, output] = await service.create({
+			...validInput,
+			securityCertificateIds: [1, 999],
+		});
+
+		expect(output).toBeNull();
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(error?.message).toContain("securityCertificateId: 999");
+		expect(repo.createAggregate).not.toHaveBeenCalled();
+	});
+
+	it("accepts an empty certificate list", async () => {
+		vi.mocked(repo.createAggregate).mockResolvedValue(
+			makeProvider({ securityCertificateIds: [] }),
+		);
+
+		const [error] = await service.create({
+			...validInput,
+			securityCertificateIds: [],
+		});
+
+		expect(error).toBeNull();
 	});
 });
 
@@ -143,6 +222,30 @@ describe("ProvidersService.create — happy path", () => {
 		service = makeService(repo);
 	});
 
+	// Asserting the argument, not only the mapped output: a field dropped on
+	// the way to the repository would otherwise still round-trip through the
+	// mock's return value and look fine.
+	it("hands the repository every configuration field", async () => {
+		vi.mocked(repo.createAggregate).mockResolvedValue(makeProvider());
+
+		await service.create(validInput);
+
+		expect(repo.createAggregate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				name: "Acme Routing",
+				adapterId: 2,
+				supportsAsyncOperations: false,
+				supportsTextualAddress: true,
+				maxSyncWaypoints: 25,
+				maxAsyncWaypoints: 0,
+				sla: 99.9,
+				priceTypeId: 2,
+				price: 0.005,
+				securityCertificateIds: [1, 5],
+			}),
+		);
+	});
+
 	it("creates a provider and maps dates to ISO strings with a null modifiedAt", async () => {
 		vi.mocked(repo.createAggregate).mockResolvedValue(makeProvider());
 
@@ -159,8 +262,15 @@ describe("ProvidersService.create — happy path", () => {
 					url: "https://routes.googleapis.com/x",
 				},
 			],
+			adapterId: 2,
 			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
+			supportsTextualAddress: true,
+			maxSyncWaypoints: 25,
+			maxAsyncWaypoints: 0,
+			sla: 99.9,
+			priceTypeId: 2,
+			price: 0.005,
+			securityCertificateIds: [1, 5],
 			createdAt: "2026-06-15T12:00:00.000Z",
 			modifiedAt: null,
 		});
@@ -225,7 +335,7 @@ describe("ProvidersService.list", () => {
 
 const updateId = "018f8c2a-0000-7000-8000-000000000000";
 
-describe("ProvidersService.update — existence & communicationMethodId", () => {
+describe("ProvidersService.update — existence & lookup references", () => {
 	let repo: ProvidersRepository;
 	let service: ProvidersService;
 

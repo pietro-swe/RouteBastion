@@ -19,32 +19,48 @@ function nextProviderName(): string {
 	return `Acme Routing ${providerNameSeq}`;
 }
 
-function createProvider(overrides: Record<string, unknown> = {}) {
-	return agent.post("/providers").send({
+// The seeded lookup ids: google-routes, per-waypoint, ISO 27001 + SOC 2.
+const GOOGLE_ROUTES = 2;
+const PER_WAYPOINT = 2;
+const ISO_27001 = 1;
+const SOC2 = 5;
+
+function providerPayload(overrides: Record<string, unknown> = {}) {
+	return {
 		name: nextProviderName(),
+		adapterId: GOOGLE_ROUTES,
 		accessMethods: [
 			{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
 		],
 		supportsAsyncOperations: false,
-		maxWaypointsPerRequest: 25,
+		supportsTextualAddress: true,
+		maxSyncWaypoints: 25,
+		maxAsyncWaypoints: 0,
+		sla: 99.9,
+		priceTypeId: PER_WAYPOINT,
+		price: 0.005,
+		securityCertificateIds: [ISO_27001, SOC2],
 		...overrides,
-	});
+	};
+}
+
+function createProvider(overrides: Record<string, unknown> = {}) {
+	return agent.post("/providers").send(providerPayload(overrides));
 }
 
 function updateProvider(id: string, overrides: Record<string, unknown> = {}) {
-	return agent.put(`/providers/${id}`).send({
-		name: nextProviderName(),
-		accessMethods: [
-			{ communicationMethodId: 1, url: "https://routes.googleapis.com/x" },
-		],
-		supportsAsyncOperations: false,
-		maxWaypointsPerRequest: 25,
-		...overrides,
-	});
+	return agent.put(`/providers/${id}`).send(providerPayload(overrides));
 }
 
 async function snapshotProvider(id: string) {
-	const [provider, accessMethods, features, constraints] = await Promise.all([
+	const [
+		provider,
+		accessMethods,
+		features,
+		constraints,
+		pricing,
+		certificates,
+	] = await Promise.all([
 		pool.query("SELECT * FROM providers WHERE id = $1", [id]),
 		pool.query(
 			"SELECT * FROM provider_access_methods WHERE provider_id = $1 ORDER BY id",
@@ -54,6 +70,11 @@ async function snapshotProvider(id: string) {
 		pool.query("SELECT * FROM provider_constraints WHERE provider_id = $1", [
 			id,
 		]),
+		pool.query("SELECT * FROM provider_pricing WHERE provider_id = $1", [id]),
+		pool.query(
+			"SELECT certificate_id FROM provider_security_certificates WHERE provider_id = $1 ORDER BY certificate_id",
+			[id],
+		),
 	]);
 
 	return {
@@ -61,23 +82,38 @@ async function snapshotProvider(id: string) {
 		accessMethods: accessMethods.rows,
 		features: features.rows[0],
 		constraints: constraints.rows[0],
+		pricing: pricing.rows[0],
+		certificates: certificates.rows,
 	};
 }
 
+// All six tables the aggregate writes to. The atomicity tests below compare
+// this whole shape, so a table added to the write path and forgotten here
+// would stop being covered.
 async function tableCounts() {
-	const [providersCount, accessMethodsCount, featuresCount, constraintsCount] =
-		await Promise.all([
-			pool.query("SELECT count(*) FROM providers"),
-			pool.query("SELECT count(*) FROM provider_access_methods"),
-			pool.query("SELECT count(*) FROM provider_features"),
-			pool.query("SELECT count(*) FROM provider_constraints"),
-		]);
+	const [
+		providersCount,
+		accessMethodsCount,
+		featuresCount,
+		constraintsCount,
+		pricingCount,
+		certificatesCount,
+	] = await Promise.all([
+		pool.query("SELECT count(*) FROM providers"),
+		pool.query("SELECT count(*) FROM provider_access_methods"),
+		pool.query("SELECT count(*) FROM provider_features"),
+		pool.query("SELECT count(*) FROM provider_constraints"),
+		pool.query("SELECT count(*) FROM provider_pricing"),
+		pool.query("SELECT count(*) FROM provider_security_certificates"),
+	]);
 
 	return {
 		providers: Number(providersCount.rows[0].count),
 		accessMethods: Number(accessMethodsCount.rows[0].count),
 		features: Number(featuresCount.rows[0].count),
 		constraints: Number(constraintsCount.rows[0].count),
+		pricing: Number(pricingCount.rows[0].count),
+		certificates: Number(certificatesCount.rows[0].count),
 	};
 }
 
@@ -107,22 +143,32 @@ beforeEach(async () => {
 	await pool.query("TRUNCATE providers CASCADE");
 });
 
-describe("GET /providers/communication-methods", () => {
-	it("returns the seeded lookup rows (200)", async () => {
-		const res = await agent.get("/providers/communication-methods");
+describe("GET /providers/reference-data", () => {
+	it("returns all four lookup lists in one payload (200)", async () => {
+		const res = await agent.get("/providers/reference-data");
 
 		expect(res.status).toBe(200);
-		expect(res.body).toEqual({
-			items: [
-				{ id: 1, label: "HTTP" },
-				{ id: 2, label: "Protocol Buffers" },
-			],
-		});
+		expect(res.body.communicationMethods).toEqual([
+			{ id: 1, key: "HTTP", label: "HTTP" },
+			{ id: 2, key: "PROTOCOL_BUFFERS", label: "Protocol Buffers" },
+		]);
+		expect(res.body.adapters).toHaveLength(3);
+		expect(res.body.priceTypes).toHaveLength(2);
+		expect(res.body.securityCertificates).toHaveLength(11);
+	});
+
+	// The key, not the id, is what the broker will consume.
+	it("carries the adapter keys the broker matches on", async () => {
+		const res = await agent.get("/providers/reference-data");
+
+		expect(
+			res.body.adapters.map((adapter: { key: string }) => adapter.key),
+		).toEqual(["google-fleet-routing", "google-routes", "fake"]);
 	});
 
 	it("rejects an unauthenticated request (401)", async () => {
 		const res = await request(app.getHttpServer()).get(
-			"/providers/communication-methods",
+			"/providers/reference-data",
 		);
 
 		expect(res.status).toBe(401);
@@ -136,8 +182,15 @@ describe("POST /providers — happy path", () => {
 		expect(res.status).toBe(201);
 		expect(res.body).toMatchObject({
 			name: "Acme Routing",
+			adapterId: GOOGLE_ROUTES,
 			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
+			supportsTextualAddress: true,
+			maxSyncWaypoints: 25,
+			maxAsyncWaypoints: 0,
+			sla: 99.9,
+			priceTypeId: PER_WAYPOINT,
+			price: 0.005,
+			securityCertificateIds: [ISO_27001, SOC2],
 			modifiedAt: null,
 		});
 		expect(res.body.id).toBeDefined();
@@ -148,6 +201,32 @@ describe("POST /providers — happy path", () => {
 				url: "https://routes.googleapis.com/x",
 			},
 		]);
+	});
+
+	// numeric columns come back as strings unless drizzle is told
+	// mode: "number"; the zod output schema declares numbers.
+	it("returns sla and price as numbers, not strings", async () => {
+		const res = await createProvider();
+
+		expect(typeof res.body.sla).toBe("number");
+		expect(typeof res.body.price).toBe("number");
+	});
+
+	it("accepts an empty certificate list (201)", async () => {
+		const res = await createProvider({ securityCertificateIds: [] });
+
+		expect(res.status).toBe(201);
+		expect(res.body.securityCertificateIds).toEqual([]);
+	});
+
+	it("accepts an async provider with a positive async ceiling (201)", async () => {
+		const res = await createProvider({
+			supportsAsyncOperations: true,
+			maxAsyncWaypoints: 10000,
+		});
+
+		expect(res.status).toBe(201);
+		expect(res.body.maxAsyncWaypoints).toBe(10000);
 	});
 
 	it("accepts two access methods sharing a communicationMethodId with different urls (201)", async () => {
@@ -199,8 +278,49 @@ describe("POST /providers — schema validation (422)", () => {
 		expect(res.status).toBe(422);
 	});
 
-	it("rejects maxWaypointsPerRequest of 0 (PROV-05)", async () => {
-		const res = await createProvider({ maxWaypointsPerRequest: 0 });
+	it("rejects maxSyncWaypoints of 0 (PROV-05)", async () => {
+		const res = await createProvider({ maxSyncWaypoints: 0 });
+		expect(res.status).toBe(422);
+	});
+
+	it("rejects an sla above 100", async () => {
+		const res = await createProvider({ sla: 100.5 });
+		expect(res.status).toBe(422);
+	});
+
+	it("rejects an sla with three decimal places", async () => {
+		const res = await createProvider({ sla: 99.999 });
+		expect(res.status).toBe(422);
+	});
+
+	it("rejects a negative price", async () => {
+		const res = await createProvider({ price: -0.01 });
+		expect(res.status).toBe(422);
+	});
+
+	it("rejects a duplicate securityCertificateId", async () => {
+		const res = await createProvider({
+			securityCertificateIds: [ISO_27001, ISO_27001],
+		});
+		expect(res.status).toBe(422);
+	});
+
+	// Both directions of the pair rule: the broker narrows with
+	// `SupportsAsync && count <= MaxAsyncWaypoints`, so either half alone
+	// describes a provider that can never be picked for async.
+	it("rejects supportsAsyncOperations: true with an async ceiling of 0", async () => {
+		const res = await createProvider({
+			supportsAsyncOperations: true,
+			maxAsyncWaypoints: 0,
+		});
+		expect(res.status).toBe(422);
+	});
+
+	it("rejects supportsAsyncOperations: false with a non-zero async ceiling", async () => {
+		const res = await createProvider({
+			supportsAsyncOperations: false,
+			maxAsyncWaypoints: 500,
+		});
 		expect(res.status).toBe(422);
 	});
 
@@ -243,10 +363,41 @@ describe("POST /providers — service-level errors", () => {
 		expect(res.status).toBe(400);
 		expect(await tableCounts()).toEqual(before);
 	});
+
+	// Left to the database these would be foreign key violations, i.e. a 500
+	// carrying the driver's message for what is plainly a bad request.
+	it("rejects an unknown adapterId (400) with nothing persisted", async () => {
+		const before = await tableCounts();
+
+		const res = await createProvider({ adapterId: 999 });
+
+		expect(res.status).toBe(400);
+		expect(await tableCounts()).toEqual(before);
+	});
+
+	it("rejects an unknown priceTypeId (400) with nothing persisted", async () => {
+		const before = await tableCounts();
+
+		const res = await createProvider({ priceTypeId: 999 });
+
+		expect(res.status).toBe(400);
+		expect(await tableCounts()).toEqual(before);
+	});
+
+	it("rejects an unknown securityCertificateId (400) with nothing persisted", async () => {
+		const before = await tableCounts();
+
+		const res = await createProvider({
+			securityCertificateIds: [ISO_27001, 999],
+		});
+
+		expect(res.status).toBe(400);
+		expect(await tableCounts()).toEqual(before);
+	});
 });
 
 describe("POST /providers — atomicity", () => {
-	it("rolls back all four tables on a mid-aggregate failure (R-04, PROV-06)", async () => {
+	it("rolls back all six tables on a mid-aggregate failure (R-04, PROV-06)", async () => {
 		await pool.query(
 			"ALTER TABLE provider_constraints RENAME TO provider_constraints_disabled",
 		);
@@ -265,6 +416,8 @@ describe("POST /providers — atomicity", () => {
 			accessMethods: 0,
 			features: 0,
 			constraints: 0,
+			pricing: 0,
+			certificates: 0,
 		});
 	});
 });
@@ -295,8 +448,15 @@ describe("GET /providers — listing", () => {
 		expect(res.body.items[0]).toMatchObject({
 			id: kept.body.id,
 			name: "Kept Provider",
+			adapterId: GOOGLE_ROUTES,
 			supportsAsyncOperations: false,
-			maxWaypointsPerRequest: 25,
+			supportsTextualAddress: true,
+			maxSyncWaypoints: 25,
+			maxAsyncWaypoints: 0,
+			sla: 99.9,
+			priceTypeId: PER_WAYPOINT,
+			price: 0.005,
+			securityCertificateIds: [ISO_27001, SOC2],
 		});
 		expect(res.body.items[0].accessMethods).toEqual([
 			{
@@ -410,13 +570,42 @@ describe("PUT /providers/:id — happy path", () => {
 
 		const res = await updateProvider(created.body.id, {
 			name: "After Rename",
-			maxWaypointsPerRequest: 50,
+			maxSyncWaypoints: 50,
+			sla: 95.5,
+			price: 0.01,
+			adapterId: 1,
 		});
 
 		expect(res.status).toBe(200);
 		expect(res.body.name).toBe("After Rename");
-		expect(res.body.maxWaypointsPerRequest).toBe(50);
+		expect(res.body.maxSyncWaypoints).toBe(50);
+		expect(res.body.sla).toBe(95.5);
+		expect(res.body.price).toBe(0.01);
+		expect(res.body.adapterId).toBe(1);
 		expect(res.body.modifiedAt).not.toBeNull();
+	});
+
+	it("replaces the certificate set, including down to none (R-09)", async () => {
+		const created = await createProvider();
+		expect(created.body.securityCertificateIds).toEqual([ISO_27001, SOC2]);
+
+		const swapped = await updateProvider(created.body.id, {
+			securityCertificateIds: [SOC2],
+		});
+		expect(swapped.status).toBe(200);
+		expect(swapped.body.securityCertificateIds).toEqual([SOC2]);
+
+		const emptied = await updateProvider(created.body.id, {
+			securityCertificateIds: [],
+		});
+		expect(emptied.status).toBe(200);
+		expect(emptied.body.securityCertificateIds).toEqual([]);
+
+		const rows = await pool.query(
+			"SELECT 1 FROM provider_security_certificates WHERE provider_id = $1",
+			[created.body.id],
+		);
+		expect(rows.rows).toHaveLength(0);
 	});
 
 	it("soft-deletes a removed access method while the provider keeps at least one active method (PROV-11)", async () => {
@@ -492,7 +681,7 @@ describe("PUT /providers/:id — service-level errors", () => {
 });
 
 describe("PUT /providers/:id — atomicity", () => {
-	it("rolls back all four tables to a byte-identical pre-update state on a mid-update failure (PROV-15)", async () => {
+	it("rolls back all six tables to a byte-identical pre-update state on a mid-update failure (PROV-15)", async () => {
 		const created = await createProvider({ name: "Atomicity Target" });
 		const before = await snapshotProvider(created.body.id);
 
@@ -501,13 +690,13 @@ describe("PUT /providers/:id — atomicity", () => {
 		// UPDATE inside updateAggregate's transaction — the failure must
 		// land after providers/features already updated, proving rollback.
 		await pool.query(
-			"ALTER TABLE provider_constraints ADD CONSTRAINT fail_on_purpose CHECK (max_waypoints_per_request != 999999)",
+			"ALTER TABLE provider_constraints ADD CONSTRAINT fail_on_purpose CHECK (max_sync_waypoints != 999999)",
 		);
 
 		try {
 			const res = await updateProvider(created.body.id, {
 				name: "Should Not Apply",
-				maxWaypointsPerRequest: 999999,
+				maxSyncWaypoints: 999999,
 			});
 			expect(res.status).toBeGreaterThanOrEqual(500);
 		} finally {

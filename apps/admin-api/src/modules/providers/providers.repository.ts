@@ -1,9 +1,9 @@
-import type { CommunicationMethod } from "@route-bastion/contracts";
 import type {
 	CreateProviderData,
 	ListProvidersParams,
 	ListProvidersResult,
 	ProviderAggregate,
+	ReferenceData,
 	UpdateProviderData,
 } from "./@types";
 
@@ -19,5 +19,5 @@ export abstract class ProvidersRepository {
 		data: UpdateProviderData,
 	): Promise<ProviderAggregate>;
 	abstract softDelete(id: string): Promise<void>;
-	abstract listCommunicationMethods(): Promise<CommunicationMethod[]>;
+	abstract listReferenceData(): Promise<ReferenceData>;
 }

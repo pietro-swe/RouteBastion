@@ -28,9 +28,9 @@ import { ZodResponse } from "nestjs-zod";
 import { CreateProviderInput } from "./inputs/create";
 import { ListProvidersQuery } from "./inputs/list-query";
 import { UpdateProviderInput } from "./inputs/update";
-import { ListCommunicationMethodsOutput } from "./outputs/communication-methods";
 import { ListProvidersOutput } from "./outputs/list";
 import { ProviderOutput } from "./outputs/provider";
+import { ReferenceDataOutput } from "./outputs/reference-data";
 import { ProvidersService } from "./providers.service";
 
 @Controller("providers")
@@ -50,7 +50,7 @@ export class ProvidersController {
 	})
 	@ApiBadRequestResponse({
 		type: ErrorOutput.Output,
-		description: "A communicationMethodId does not exist",
+		description: "A referenced lookup id does not exist",
 	})
 	async create(@Body() input: CreateProviderInput): Promise<ProviderOutput> {
 		const [error, output] = await this.service.create(input);
@@ -62,14 +62,18 @@ export class ProvidersController {
 		return output;
 	}
 
-	@Get("communication-methods")
+	// One route for all four lookups. The provider form needs every one of
+	// them to render, so serving them separately would only buy the UI four
+	// round trips instead of one.
+	@Get("reference-data")
 	@ZodResponse({
 		status: HttpStatus.OK,
-		type: ListCommunicationMethodsOutput,
-		description: "List of communication methods providers can expose",
+		type: ReferenceDataOutput,
+		description:
+			"Lookup rows the provider form draws from: communication methods, adapters, price types and security certificates",
 	})
-	async listCommunicationMethods(): Promise<ListCommunicationMethodsOutput> {
-		return this.service.listCommunicationMethods();
+	async listReferenceData(): Promise<ReferenceDataOutput> {
+		return this.service.listReferenceData();
 	}
 
 	@Get()
@@ -98,7 +102,7 @@ export class ProvidersController {
 	})
 	@ApiBadRequestResponse({
 		type: ErrorOutput.Output,
-		description: "A communicationMethodId does not exist",
+		description: "A referenced lookup id does not exist",
 	})
 	async update(
 		@Param("id", ParseUUIDPipe) id: string,
