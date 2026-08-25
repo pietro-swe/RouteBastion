@@ -25,41 +25,16 @@ export const referenceDataOutputSchema = z.object({
 });
 export type ReferenceDataOutput = z.infer<typeof referenceDataOutputSchema>;
 
-const accessMethodUrlSchema = z
+/**
+ * Scheme-permissive on purpose: a Protocol Buffers endpoint is a `host:port`
+ * pair, not an http(s) URL, and `URL.canParse` accepts both.
+ */
+const connectionUrlSchema = z
 	.string()
 	.trim()
 	.min(1)
 	.max(2048)
 	.refine((value) => URL.canParse(value), { message: "URL inválida" });
-
-export const accessMethodInputSchema = z.object({
-	id: z.uuid().optional(),
-	communicationMethodId: communicationMethodIdSchema,
-	url: accessMethodUrlSchema,
-});
-export type AccessMethodInput = z.infer<typeof accessMethodInputSchema>;
-
-export const accessMethodsInputSchema = z
-	.array(accessMethodInputSchema)
-	.min(1)
-	.superRefine((accessMethods, ctx) => {
-		const seen = new Set<string>();
-
-		accessMethods.forEach((accessMethod, index) => {
-			const key = `${accessMethod.communicationMethodId}:${accessMethod.url}`;
-
-			if (seen.has(key)) {
-				ctx.addIssue({
-					code: "custom",
-					message: "Método de comunicação e URL duplicados",
-					path: [index],
-				});
-				return;
-			}
-
-			seen.add(key);
-		});
-	});
 
 export const securityCertificateIdsSchema = z
 	.array(lookupIdSchema)
@@ -83,18 +58,19 @@ export const securityCertificateIdsSchema = z
 const INT32_MAX = 2147483647;
 
 /**
- * The provider's writable shape, WITHOUT the cross-field rule below.
+ * The provider's writable shape, without the cross-field rule below.
  *
- * It is exported unrefined on purpose: zod 4 refuses `.omit()` on an object
- * schema that carries refinements, and the Admin UI omits `accessMethods`
- * from it to build its form schema. Consumers that need the full validation
- * use `createProviderInputSchema`, or re-apply `checkAsyncWaypointPair`
- * themselves after omitting.
+ * It stays separate only so create and update can each apply that rule to the
+ * same object without repeating the literal. Neither this nor the refinement
+ * leaves the module: `createProviderInputSchema` is what consumers use.
  */
-export const providerInputShapeSchema = z.object({
+const providerInputShapeSchema = z.object({
 	name: z.string().trim().min(1),
 	adapterId: lookupIdSchema,
-	accessMethods: accessMethodsInputSchema,
+	// One connection per provider, matching engine.VendorConfig, which carries
+	// a single ConnectionMethod and ConnectionURL (AD-040).
+	communicationMethodId: communicationMethodIdSchema,
+	connectionUrl: connectionUrlSchema,
 	supportsAsyncOperations: z.boolean(),
 	supportsTextualAddress: z.boolean(),
 	maxSyncWaypoints: z.int().min(1).max(INT32_MAX),
@@ -117,7 +93,7 @@ export const providerInputShapeSchema = z.object({
  * with nothing anywhere reporting why. The inverse pair stores a ceiling that
  * means nothing.
  */
-export function checkAsyncWaypointPair(
+function checkAsyncWaypointPair(
 	value: { supportsAsyncOperations: boolean; maxAsyncWaypoints: number },
 	ctx: z.core.$RefinementCtx,
 ): void {
@@ -151,20 +127,12 @@ export const updateProviderInputSchema = providerInputShapeSchema.superRefine(
 );
 export type UpdateProviderInput = z.infer<typeof updateProviderInputSchema>;
 
-export const providerAccessMethodOutputSchema = z.object({
-	id: z.uuid(),
-	communicationMethodId: z.int().positive(),
-	url: z.string(),
-});
-export type ProviderAccessMethod = z.infer<
-	typeof providerAccessMethodOutputSchema
->;
-
 export const providerOutputSchema = z.object({
 	id: z.uuid(),
 	name: z.string(),
 	adapterId: z.int().positive(),
-	accessMethods: z.array(providerAccessMethodOutputSchema),
+	communicationMethodId: z.int().positive(),
+	connectionUrl: z.string(),
 	supportsAsyncOperations: z.boolean(),
 	supportsTextualAddress: z.boolean(),
 	maxSyncWaypoints: z.int(),

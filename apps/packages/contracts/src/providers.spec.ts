@@ -1,32 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-	accessMethodInputSchema,
-	accessMethodsInputSchema,
 	communicationMethodIdSchema,
 	createProviderInputSchema,
 	listProvidersOutputSchema,
 	listProvidersQuerySchema,
 	lookupItemSchema,
-	providerInputShapeSchema,
 	providerOutputSchema,
 	referenceDataOutputSchema,
 	securityCertificateIdsSchema,
 	updateProviderInputSchema,
 } from "./providers";
 
-function accessMethod(overrides: Record<string, unknown> = {}) {
-	return {
-		communicationMethodId: 1,
-		url: "https://routes.googleapis.com/x",
-		...overrides,
-	};
-}
-
 function providerInput(overrides: Record<string, unknown> = {}) {
 	return {
 		name: "Acme Routing",
 		adapterId: 2,
-		accessMethods: [accessMethod()],
+		communicationMethodId: 1,
+		connectionUrl: "https://routes.googleapis.com/x",
 		supportsAsyncOperations: false,
 		supportsTextualAddress: true,
 		maxSyncWaypoints: 25,
@@ -57,102 +47,74 @@ describe("communicationMethodIdSchema", () => {
 	});
 });
 
-describe("accessMethodInputSchema — url", () => {
+describe("createProviderInputSchema — connectionUrl", () => {
+	const parseUrl = (connectionUrl: unknown) =>
+		createProviderInputSchema.parse(providerInput({ connectionUrl }))
+			.connectionUrl;
+
 	it("accepts host:port shorthand (host:50051)", () => {
-		expect(
-			accessMethodInputSchema.parse(accessMethod({ url: "host:50051" })).url,
-		).toBe("host:50051");
+		expect(parseUrl("host:50051")).toBe("host:50051");
 	});
 
 	it("accepts a bare host:port with a domain (routes.googleapis.com:443)", () => {
-		expect(
-			accessMethodInputSchema.parse(
-				accessMethod({ url: "routes.googleapis.com:443" }),
-			).url,
-		).toBe("routes.googleapis.com:443");
+		expect(parseUrl("routes.googleapis.com:443")).toBe(
+			"routes.googleapis.com:443",
+		);
 	});
 
 	it("accepts a full https:// url", () => {
-		expect(
-			accessMethodInputSchema.parse(
-				accessMethod({ url: "https://routes.googleapis.com/x" }),
-			).url,
-		).toBe("https://routes.googleapis.com/x");
+		expect(parseUrl("https://routes.googleapis.com/x")).toBe(
+			"https://routes.googleapis.com/x",
+		);
 	});
 
 	it("rejects an empty url", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(accessMethod({ url: "" })),
-		).toThrow();
+		expect(() => parseUrl("")).toThrow();
 	});
 
 	it("rejects a value that is not a url", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(accessMethod({ url: "not a url" })),
-		).toThrow();
+		expect(() => parseUrl("not a url")).toThrow();
 	});
 
 	it("rejects a bare scheme (http://)", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(accessMethod({ url: "http://" })),
-		).toThrow();
+		expect(() => parseUrl("http://")).toThrow();
 	});
 
 	it("rejects a url longer than 2048 characters", () => {
 		const longUrl = `https://example.com/${"a".repeat(2049 - "https://example.com/".length)}`;
 		expect(longUrl.length).toBe(2049);
-		expect(() =>
-			accessMethodInputSchema.parse(accessMethod({ url: longUrl })),
-		).toThrow();
+		expect(() => parseUrl(longUrl)).toThrow();
+	});
+
+	it("rejects a missing connectionUrl", () => {
+		const { connectionUrl, ...rest } = providerInput();
+		expect(() => createProviderInputSchema.parse(rest)).toThrow();
 	});
 });
 
-describe("accessMethodInputSchema — communicationMethodId", () => {
+describe("createProviderInputSchema — communicationMethodId", () => {
+	const parseMethod = (communicationMethodId: unknown) =>
+		createProviderInputSchema.parse(providerInput({ communicationMethodId }));
+
 	it("rejects 0", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(accessMethod({ communicationMethodId: 0 })),
-		).toThrow();
+		expect(() => parseMethod(0)).toThrow();
 	});
 
 	it("rejects a negative id", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(
-				accessMethod({ communicationMethodId: -1 }),
-			),
-		).toThrow();
+		expect(() => parseMethod(-1)).toThrow();
 	});
 
 	it("rejects a fractional id", () => {
-		expect(() =>
-			accessMethodInputSchema.parse(
-				accessMethod({ communicationMethodId: 1.5 }),
-			),
-		).toThrow();
+		expect(() => parseMethod(1.5)).toThrow();
+	});
+
+	it("rejects null", () => {
+		expect(() => parseMethod(null)).toThrow();
 	});
 
 	it("rejects a missing id", () => {
-		const { communicationMethodId, ...rest } = accessMethod();
-		expect(() => accessMethodInputSchema.parse(rest)).toThrow();
-	});
-});
-
-describe("accessMethodsInputSchema", () => {
-	it("rejects zero access methods", () => {
-		expect(() => accessMethodsInputSchema.parse([])).toThrow();
-	});
-
-	it("rejects a duplicate (communicationMethodId, url) pair", () => {
-		expect(() =>
-			accessMethodsInputSchema.parse([accessMethod(), accessMethod()]),
-		).toThrow();
-	});
-
-	it("accepts the same communicationMethodId with different urls", () => {
-		const parsed = accessMethodsInputSchema.parse([
-			accessMethod({ url: "https://a.example.com" }),
-			accessMethod({ url: "https://b.example.com" }),
-		]);
-		expect(parsed).toHaveLength(2);
+		const { communicationMethodId, ...rest } = providerInput();
+		expect(() => createProviderInputSchema.parse(rest)).toThrow();
 	});
 });
 
@@ -178,7 +140,8 @@ describe("createProviderInputSchema", () => {
 	it("accepts a valid payload", () => {
 		const parsed = createProviderInputSchema.parse(providerInput());
 		expect(parsed.name).toBe("Acme Routing");
-		expect(parsed.accessMethods).toHaveLength(1);
+		expect(parsed.communicationMethodId).toBe(1);
+		expect(parsed.connectionUrl).toBe("https://routes.googleapis.com/x");
 		expect(parsed.adapterId).toBe(2);
 		expect(parsed.securityCertificateIds).toEqual([1, 5]);
 	});
@@ -370,50 +333,23 @@ describe("createProviderInputSchema — supportsTextualAddress", () => {
 	});
 });
 
-// The Admin UI builds its form schema by omitting accessMethods, and zod 4
-// refuses .omit() on an object carrying refinements. The unrefined shape is
-// exported for exactly that reason; if it ever gains a refinement, the UI
-// breaks at import time.
-describe("providerInputShapeSchema", () => {
-	it("can be omitted from", () => {
-		const formSchema = providerInputShapeSchema.omit({ accessMethods: true });
-		const { accessMethods, ...rest } = providerInput();
-
-		expect(formSchema.parse(rest).name).toBe("Acme Routing");
-	});
-
-	it("does NOT carry the async pair rule on its own", () => {
-		const { accessMethods, ...rest } = providerInput({
-			supportsAsyncOperations: true,
-			maxAsyncWaypoints: 0,
-		});
-
-		expect(
-			providerInputShapeSchema.omit({ accessMethods: true }).safeParse(rest)
-				.success,
-		).toBe(true);
-	});
-});
-
 // biome-ignore lint/security/noSecrets: false positive — this is a test suite name, not a secret
 describe("updateProviderInputSchema", () => {
-	it("accepts a valid payload with an existing access method id", () => {
-		const parsed = updateProviderInputSchema.parse(
-			providerInput({
-				accessMethods: [
-					accessMethod({ id: "018f8c2a-0000-7000-8000-000000000000" }),
-				],
-			}),
-		);
-		expect(parsed.accessMethods[0].id).toBe(
-			"018f8c2a-0000-7000-8000-000000000000",
-		);
+	it("accepts a valid payload", () => {
+		const parsed = updateProviderInputSchema.parse(providerInput());
+		expect(parsed.connectionUrl).toBe("https://routes.googleapis.com/x");
 	});
 
-	it("rejects zero access methods", () => {
-		expect(() =>
-			updateProviderInputSchema.parse(providerInput({ accessMethods: [] })),
-		).toThrow();
+	it("carries no sub-row identity: an id in the payload is dropped", () => {
+		const parsed = updateProviderInputSchema.parse(
+			providerInput({ id: "018f8c2a-0000-7000-8000-000000000000" }),
+		);
+		expect("id" in parsed).toBe(false);
+	});
+
+	it("rejects a missing connectionUrl", () => {
+		const { connectionUrl, ...rest } = providerInput();
+		expect(() => updateProviderInputSchema.parse(rest)).toThrow();
 	});
 
 	it("enforces the async pair rule too", () => {
@@ -459,18 +395,13 @@ describe("lookupItemSchema / referenceDataOutputSchema", () => {
 });
 
 describe("providerOutputSchema", () => {
-	it("accepts a provider with populated access methods and a null modifiedAt", () => {
+	it("accepts a provider with its connection and a null modifiedAt", () => {
 		const parsed = providerOutputSchema.parse({
 			id: "018f8c2a-0000-7000-8000-000000000000",
 			name: "Acme Routing",
 			adapterId: 2,
-			accessMethods: [
-				{
-					id: "018f8c2a-0000-7000-8000-000000000001",
-					communicationMethodId: 1,
-					url: "https://routes.googleapis.com/x",
-				},
-			],
+			communicationMethodId: 1,
+			connectionUrl: "https://routes.googleapis.com/x",
 			supportsAsyncOperations: true,
 			supportsTextualAddress: false,
 			maxSyncWaypoints: 25,
@@ -483,7 +414,7 @@ describe("providerOutputSchema", () => {
 			modifiedAt: null,
 		});
 		expect(parsed.modifiedAt).toBeNull();
-		expect(parsed.accessMethods).toHaveLength(1);
+		expect(parsed.connectionUrl).toBe("https://routes.googleapis.com/x");
 		expect(parsed.price).toBe(0.005);
 	});
 
@@ -494,7 +425,8 @@ describe("providerOutputSchema", () => {
 			id: "018f8c2a-0000-7000-8000-000000000000",
 			name: "Acme Routing",
 			adapterId: 2,
-			accessMethods: [],
+			communicationMethodId: 1,
+			connectionUrl: "https://routes.googleapis.com/x",
 			supportsAsyncOperations: false,
 			supportsTextualAddress: false,
 			maxSyncWaypoints: 25,
