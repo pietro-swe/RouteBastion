@@ -39,6 +39,11 @@ broker's Redis, and the broker's engine sources its pool from there instead of f
 - An **unknown certificate key** drops only the certificate and **keeps the vendor** — fewer
   certificates means being filtered out more often, so the failure mode is fail-closed by
   construction. Dropping the whole vendor would buy identical safety at lower availability.
+- **Every Go enumeration starts at 1**, so the zero value belongs to none of them. Sending integer
+  ids instead of keys was weighed and rejected (the ids are hand-written in a seed migration, not a
+  contract; `adapter` has to stay textual regardless; and `[1, 5]` makes the golden fixture
+  unreadable), but the 1-indexing was adopted on its own merit: it turns VCAT-08 and VCAT-10 from
+  properties the decoder must remember to uphold into properties a test can observe.
 
 ### Boot semantics
 
