@@ -378,6 +378,90 @@ func TestRefreshSeedsARuntimeForANewlyPublishedVendor(t *testing.T) {
 	}
 }
 
+// VCAT-25 (ordering): runtimes are seeded BEFORE the generation becomes
+// visible, never after. Once Refresh has returned the two orders are
+// indistinguishable — every vendor holds a runtime either way — so the
+// difference is only observable while the refresh is in flight. This probes
+// that window: any config reachable through the pool must already have its
+// runtime.
+//
+// Seeding after the swap opens exactly the gap VCAT-25 exists to close. The
+// vendor is selectable, ObserveLatency finds no runtime key and returns
+// early, and that vendor's first latency sample is discarded with no error
+// anywhere. The generation is deliberately large so that a post-swap seeding
+// loop would leave a window wide enough to observe, rather than a race this
+// test would usually miss.
+func TestRefreshSeedsRuntimesBeforeThePoolBecomesVisible(t *testing.T) {
+	const (
+		generationSize  = 500
+		generationCount = 8
+	)
+
+	engine, source := refreshableEngine(t)
+
+	stop := make(chan struct{})
+	unseeded := make(chan string, 1)
+
+	var probe sync.WaitGroup
+	probe.Add(1)
+	go func() {
+		defer probe.Done()
+		for {
+			for _, config := range *engine.configs.Load() {
+				if _, seeded := engine.runtimes.Get(config.ID); !seeded {
+					select {
+					case unseeded <- config.ID:
+					default:
+					}
+					return
+				}
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+
+	// Several generations, each introducing vendors the previous one did not
+	// have, so the probe gets repeated independent chances to catch an
+	// unseeded window. One generation alone caught a post-swap seeding loop
+	// in only 18 of 20 runs, which is not a gate.
+	var err error
+	for generation := range generationCount {
+		published := make([]*VendorConfig, 0, generationSize)
+		for i := range generationSize {
+			published = append(
+				published,
+				testConfig(fmt.Sprintf("vendor-%d-%03d", generation, i), nil),
+			)
+		}
+		source.configs = published
+
+		if err = engine.Refresh(context.Background()); err != nil {
+			break
+		}
+	}
+	close(stop)
+	probe.Wait()
+
+	if err != nil {
+		t.Fatalf("expected the refresh to succeed, got %v", err)
+	}
+
+	select {
+	case id := <-unseeded:
+		t.Fatalf(
+			"vendor %q was reachable in the pool before its runtime was seeded: a refresh "+
+				"must seed runtimes before it swaps the generation, or that vendor's first "+
+				"latency sample is silently discarded",
+			id,
+		)
+	default:
+	}
+}
+
 // VCAT-14: a selection completes against the snapshot it already took. The
 // refresh publishes a different generation; the working set in flight is
 // untouched by it.

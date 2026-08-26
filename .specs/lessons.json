@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 5,
+  "next_id": 9,
   "lessons": [
     {
       "id": "L-001",
@@ -76,6 +76,78 @@
       ],
       "created": "2026-08-17T14:44:31Z",
       "last_seen": "2026-08-17T14:44:31Z"
+    },
+    {
+      "id": "L-005",
+      "key": "surviving_mutant::when a requirement names what a log line must carry assert the log s content in a test not only the behaviour it accompanies",
+      "text": "When a requirement names what a log line must carry, assert the log's content in a test, not only the behaviour it accompanies",
+      "signal": "surviving_mutant",
+      "scope": "broker,observability",
+      "status": "candidate",
+      "features": [
+        "vendor-catalog-publisher"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "sensor mutation 11 — decode.go:113,169 (VCAT-12) (broker,observability)"
+      ],
+      "created": "2026-08-26T15:26:06Z",
+      "last_seen": "2026-08-26T15:26:06Z"
+    },
+    {
+      "id": "L-006",
+      "key": "surviving_mutant::when correctness depends on the order of two side effects assert the ordering itself rather than only the end state both orders produce",
+      "text": "When correctness depends on the order of two side effects, assert the ordering itself rather than only the end state both orders produce",
+      "signal": "surviving_mutant",
+      "scope": "concurrency",
+      "status": "candidate",
+      "features": [
+        "vendor-catalog-publisher"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "sensor mutation 1 — engine.go:108-123 (VCAT-25) (concurrency)"
+      ],
+      "created": "2026-08-26T15:26:06Z",
+      "last_seen": "2026-08-26T15:26:06Z"
+    },
+    {
+      "id": "L-007",
+      "key": "spec_precision_gap::promote an invariant asserted only in a code comment into the spec s acceptance criterion so a test has something to anchor to",
+      "text": "Promote an invariant asserted only in a code comment into the spec's acceptance criterion, so a test has something to anchor to",
+      "signal": "spec_precision_gap",
+      "scope": "spec",
+      "status": "candidate",
+      "features": [
+        "vendor-catalog-publisher"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "VCAT-25 — ordering only in a code comment (spec)"
+      ],
+      "created": "2026-08-26T15:26:06Z",
+      "last_seen": "2026-08-26T15:26:06Z"
+    },
+    {
+      "id": "L-008",
+      "key": "spec_precision_gap::word an acceptance criterion as the property a test can observe not as an implementation sequence the code does not follow",
+      "text": "Word an acceptance criterion as the property a test can observe, not as an implementation sequence the code does not follow",
+      "signal": "spec_precision_gap",
+      "scope": "spec",
+      "status": "candidate",
+      "features": [
+        "vendor-catalog-publisher"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "VCAT-02 — 'after the response has been sent' (spec)"
+      ],
+      "created": "2026-08-26T15:26:06Z",
+      "last_seen": "2026-08-26T15:26:06Z"
     }
   ]
 }

@@ -118,8 +118,11 @@ weighted sum model — runs on invented numbers.
 1. **VCAT-01** — WHEN the Admin API starts THEN it SHALL write the full provider catalogue to the
    broker's Redis under a single key, including when there are zero providers (an empty vendor list).
 2. **VCAT-02** — WHEN a provider is successfully created, updated or soft-deleted THEN the Admin API
-   SHALL rewrite that key with the complete current catalogue, **after** the response has been sent
-   and without blocking it.
+   SHALL rewrite that key with the complete current catalogue **without blocking the response**: the
+   publish is dispatched and never awaited, so the caller's result never depends on it. (Corrected
+   after verification: the original wording said "after the response has been sent", which the
+   implementation does not and need not guarantee — it dispatches before returning and simply never
+   waits.)
 3. **VCAT-04** — WHEN the catalogue is written THEN it SHALL carry **no expiry** and SHALL be a
    single envelope carrying `version`, `publishedAt` and `vendors`, with the vendors in a
    deterministic order.

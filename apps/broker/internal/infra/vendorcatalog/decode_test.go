@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,6 +93,8 @@ func TestDecodeCatalogueFailsOnAnUnknownEnvelopeField(t *testing.T) {
 // VCAT-09 / VCAT-12: the entries are drop-tolerant. An unknown field on ONE
 // vendor costs that vendor, not the catalogue.
 func TestDecodeCatalogueDropsOnlyTheEntryCarryingAnUnknownField(t *testing.T) {
+	logs := captureLogs(t)
+
 	unknownField := entry("vendor-unknown-field")
 	unknownField["carbonNeutral"] = true
 
@@ -99,6 +102,12 @@ func TestDecodeCatalogueDropsOnlyTheEntryCarryingAnUnknownField(t *testing.T) {
 
 	if !reflect.DeepEqual(ids, []string{goodVendorID}) {
 		t.Errorf("expected only %q to survive, got %v", goodVendorID, ids)
+	}
+	// VCAT-12 says dropped "with its id logged". A silent drop takes a vendor
+	// out of routing with nothing to diagnose it by, which is the whole
+	// reason the drop is tolerated instead of failing the catalogue.
+	if !strings.Contains(logs.String(), "vendor-unknown-field") {
+		t.Errorf("expected the drop to name the dropped vendor, got %q", logs.String())
 	}
 }
 
@@ -168,6 +177,8 @@ func TestDecodeCatalogueRejectsAVendorWithAnUnknownEnumKey(t *testing.T) {
 // vendor — holding fewer certificates gets it filtered out more often, never
 // less, so the failure mode is fail-closed.
 func TestDecodeCatalogueDropsAnUnknownCertificateAndKeepsTheVendor(t *testing.T) {
+	logs := captureLogs(t)
+
 	partial := entry("vendor-partial-certs")
 	partial["securityCertificates"] = []string{"ISO_IEC_27001", "ISO_IEC_9001", "SOC2"}
 
@@ -185,6 +196,14 @@ func TestDecodeCatalogueDropsAnUnknownCertificateAndKeepsTheVendor(t *testing.T)
 			"expected the unknown certificate dropped and the known ones kept (%v), got %v",
 			want, got.Vendors[0].SecurityCertificates,
 		)
+	}
+	// The vendor keeps routing with fewer certificates than the Admin API
+	// published, so the log is the only trace that anything was lost.
+	if !strings.Contains(logs.String(), "ISO_IEC_9001") {
+		t.Errorf("expected the dropped certificate to be named, got %q", logs.String())
+	}
+	if !strings.Contains(logs.String(), "vendor-partial-certs") {
+		t.Errorf("expected the drop to name the vendor holding it, got %q", logs.String())
 	}
 }
 
