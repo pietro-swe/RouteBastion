@@ -77,7 +77,7 @@ T1
 T1 ──→ T2 ──→ T3 ──→ T4
 ```
 
-### Phase 3: Broker — decode and engine (Mixed)
+### Phase 3: Broker — decode and engine (Mixed) — ✅ complete
 
 ```
 T5 ──→ T6 ─┐
@@ -257,6 +257,7 @@ detectable rather than silently favourable.
 **Tests**: none (build gate — no behaviour added; existing suite is the regression proof)
 **Gate**: quick (Go)
 **Commit**: `refactor(engine): start every enumeration at 1 so the zero value is invalid`
+**Status**: ✅ Done — `274f725` · 189 tests, none edited
 
 ---
 
@@ -273,23 +274,24 @@ constants; `engine.VendorConfig`
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Envelope decoded with `DisallowUnknownFields`; `vendors` held as `[]json.RawMessage` and
+- [x] Envelope decoded with `DisallowUnknownFields`; `vendors` held as `[]json.RawMessage` and
       decoded entry by entry (VCAT-09)
-- [ ] `map[string]T` + `ok` for every enum; a miss is an error, never a default (VCAT-10)
-- [ ] Test: an unknown field on the **envelope** fails the whole decode (VCAT-09)
-- [ ] Test: an unknown field on **one entry** drops that entry and keeps the others (VCAT-09/12)
-- [ ] Test: a missing `price`, `priceType`, `id` or `adapter` rejects that vendor (VCAT-08)
-- [ ] Test: no decoded `VendorConfig` ever carries `PriceType(0)` or a `SecurityCertificate(0)`
-- [ ] Test: an unknown **certificate** key drops the certificate and keeps the vendor (VCAT-12)
-- [ ] Test: the shared golden fixture at
+- [x] `map[string]T` + `ok` for every enum; a miss is an error, never a default (VCAT-10)
+- [x] Test: an unknown field on the **envelope** fails the whole decode (VCAT-09)
+- [x] Test: an unknown field on **one entry** drops that entry and keeps the others (VCAT-09/12)
+- [x] Test: a missing `price`, `priceType`, `id` or `adapter` rejects that vendor (VCAT-08)
+- [x] Test: no decoded `VendorConfig` ever carries `PriceType(0)` or a `SecurityCertificate(0)`
+- [x] Test: an unknown **certificate** key drops the certificate and keeps the vendor (VCAT-12)
+- [x] Test: the shared golden fixture at
       `../../../../packages/contracts/vendorcatalog/v1.example.json` decodes, and its values are
       asserted field by field (VCAT-24, Go side)
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
-- [ ] Test count recorded
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (Go)
 **Commit**: `feat(broker): decode the published vendor catalogue`
+**Status**: ✅ Done — `5f5bc9d` · 203 tests total
 
 ---
 
@@ -307,24 +309,25 @@ currently in `static.go:83-105`
 **Tools**: MCP: `context7` (go-redis API) · Skill: NONE
 
 **Done when**:
-- [ ] Depends on a narrow reader interface (`Get(ctx, key) (string, error)`) with a thin go-redis
+- [x] Depends on a narrow reader interface (`Get(ctx, key) (string, error)`) with a thin go-redis
       adapter, so tests need no Redis and no new test dependency
-- [ ] `redis.Nil` ⇒ "key absent"; any other error ⇒ transport failure — the two are never conflated
-- [ ] Boot: 5 retries 2s apart on key-absent **or undecodable payload**; never on a transport error
+- [x] `redis.Nil` ⇒ "key absent"; any other error ⇒ transport failure — the two are never conflated
+- [x] Boot: 5 retries 2s apart on key-absent **or undecodable payload**; never on a transport error
       (VCAT-13)
-- [ ] `ENABLE_FAKE_VENDOR` on ⇒ the fake is appended to **every** read; when the catalogue cannot be
+- [x] `ENABLE_FAKE_VENDOR` on ⇒ the fake is appended to **every** read; when the catalogue cannot be
       read at all, the fake alone is served instead of exiting (VCAT-19)
-- [ ] A catalogue whose `vendors` changed is logged with `publishedAt` and its age; no age threshold
+- [x] A catalogue whose `vendors` changed is logged with `publishedAt` and its age; no age threshold
       and no staleness warning (VCAT-17)
-- [ ] `vendors: []` logs distinctly, reporting the **catalogue** and not the resulting pool (VCAT-18)
-- [ ] `StaticSource` no longer exists anywhere in the codebase (VCAT-21)
-- [ ] Tests for each of the five behaviours above, plus: unchanged content logs nothing
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
-- [ ] Test count recorded
+- [x] `vendors: []` logs distinctly, reporting the **catalogue** and not the resulting pool (VCAT-18)
+- [x] `StaticSource` no longer exists anywhere in the codebase (VCAT-21)
+- [x] Tests for each of the five behaviours above, plus: unchanged content logs nothing
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (Go)
 **Commit**: `feat(broker): source the vendor catalogue from redis and delete StaticSource`
+**Status**: ✅ Done — `ee5780f` · 212 tests total
 
 ---
 
@@ -341,21 +344,22 @@ single pointer load
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `configs` is `atomic.Pointer[map[string]*VendorConfig]`; `Refresh(ctx)` builds the new map off
+- [x] `configs` is `atomic.Pointer[map[string]*VendorConfig]`; `Refresh(ctx)` builds the new map off
       to the side and swaps once (VCAT-06)
-- [ ] `Initialize` is `Refresh` (or a thin alias) — one code path, no divergence
-- [ ] Test: a vendor absent from the new catalogue stops being a candidate (VCAT-07)
-- [ ] Test: an EWMA observed before a refresh survives it unchanged (VCAT-03) — the invariant AD-013
+- [x] `Initialize` is `Refresh` (or a thin alias) — one code path, no divergence
+- [x] Test: a vendor absent from the new catalogue stops being a candidate (VCAT-07)
+- [x] Test: an EWMA observed before a refresh survives it unchanged (VCAT-03) — the invariant AD-013
       asserts and that no test proves today
-- [ ] Test: a vendor introduced by a refresh gets a runtime, and its first `ObserveLatency` is
+- [x] Test: a vendor introduced by a refresh gets a runtime, and its first `ObserveLatency` is
       **recorded** (VCAT-25) — the early return at `engine.go:83-90` is the failure this catches
-- [ ] Test: a selection holding a snapshot completes against it while a refresh lands (VCAT-14)
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
-- [ ] Test count recorded
+- [x] Test: a selection holding a snapshot completes against it while a refresh lands (VCAT-14)
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (Go)
 **Commit**: `feat(engine): swap the vendor pool atomically and preserve observed runtimes`
+**Status**: ✅ Done — `7c3d547` · 219 tests total
 
 ---
 

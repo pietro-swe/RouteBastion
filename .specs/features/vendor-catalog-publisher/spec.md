@@ -249,29 +249,29 @@ the last catalogue and the log names the failure. Start it again and updates res
 | --- | --- | --- | --- |
 | VCAT-01 | P1 | Execute | ✅ Done (T3, T4) |
 | VCAT-02 | P1 | Execute | ✅ Done (T4) |
-| VCAT-03 | P2 | Execute | Pending |
+| VCAT-03 | P2 | Execute | ✅ Done (T8) |
 | VCAT-04 | P1 | Execute | ✅ Done (T1, T3, T4) |
 | VCAT-05 | P1 | Execute | ✅ Done (T1) |
-| VCAT-06 | P2 | Execute | Pending |
-| VCAT-07 | P2 | Execute | Pending |
-| VCAT-08 | Edge | Execute | Pending |
-| VCAT-09 | Edge | Execute | Pending |
-| VCAT-10 | Edge | Execute | Pending |
+| VCAT-06 | P2 | Execute | ✅ Done (T8) |
+| VCAT-07 | P2 | Execute | ✅ Done (T2, T8) |
+| VCAT-08 | Edge | Execute | ✅ Done (T5, T6) |
+| VCAT-09 | Edge | Execute | ✅ Done (T6) |
+| VCAT-10 | Edge | Execute | ✅ Done (T5, T6) |
 | VCAT-11 | P3 | Execute | Pending |
-| VCAT-12 | Edge | Execute | Pending |
-| VCAT-13 | P3 | Execute | Pending |
-| VCAT-14 | P2 | Execute | Pending |
+| VCAT-12 | Edge | Execute | ✅ Done (T6) |
+| VCAT-13 | P3 | Execute | ✅ Done (T7) |
+| VCAT-14 | P2 | Execute | ✅ Done (T8) |
 | VCAT-15 | P2 | Execute | ✅ Done (T3) |
 | VCAT-16 | Edge | Execute | ✅ Done (T3) |
-| VCAT-17 | P3 | Execute | Pending |
-| VCAT-18 | Edge | Execute | Pending |
+| VCAT-17 | P3 | Execute | ✅ Done (T7) |
+| VCAT-18 | Edge | Execute | ✅ Done (T7) |
 | VCAT-19 | P3 | Execute | Pending |
-| VCAT-20 | P1 | Execute | Pending |
+| VCAT-20 | P1 | Execute | ✅ Done (T1, T2, T6) |
 | VCAT-21 | P1 | Execute | Pending |
 | VCAT-22 | P2 | Execute | Pending |
 | VCAT-23 | Edge | Execute | Pending |
-| VCAT-24 | P1 | Execute | Pending |
-| VCAT-25 | P2 | Execute | Pending |
+| VCAT-24 | P1 | Execute | ✅ Done (T1, T6) |
+| VCAT-25 | P2 | Execute | ✅ Done (T8) |
 
 **Coverage:** 25 total, **25 mapped to tasks, 0 unmapped** ✅ — see `tasks.md` § Requirement Coverage
 
