@@ -1,14 +1,19 @@
 package optimization
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"strings"
 	"testing"
 
 	vendorrouter "github.com/pietro-swe/RouteBastion/apps/broker/internal/infra/vendor_router"
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/customerrors"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/engine"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // --- test doubles -----------------------------------------------------
@@ -221,11 +226,24 @@ func TestDispatcherRejectsInvalidWeights(t *testing.T) {
 	}
 }
 
+// VCAT-23: with nothing left to fall through to, the cause reaches the
+// caller — and names which vendor and which adapter, not merely that
+// something went wrong.
 func TestDispatcherFailsWhenTheWinningVendorHasNoRegisteredClient(t *testing.T) {
-	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{vendorConfig("orphan", 1)})
+	dispatcher, _ := newTestDispatcher(t, []*engine.VendorConfig{unservable()})
 
-	if _, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest()); err == nil {
+	_, err := dispatcher.OptimizeSync(context.Background(), twoStopRequest())
+	if err == nil {
 		t.Fatal("expected a selected vendor with no client to be an error, not a silent success")
+	}
+	if !customerrors.IsCode(err, customerrors.ErrCodeInvalidData) {
+		t.Errorf("expected an invalid-data error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "orphan") {
+		t.Errorf("expected the cause to name the vendor, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "google-fleet-routing") {
+		t.Errorf("expected the cause to name the adapter, got %v", err)
 	}
 }
 
@@ -396,4 +414,113 @@ func (r *recordingVendor) OptimizeSync(
 ) (shared.RouteOutput, error) {
 	*r.seen = input
 	return r.stubVendor.OptimizeSync(ctx, input)
+}
+
+// --- VCAT-23: a vendor nothing can dispatch ---------------------------
+
+// recordingSpan starts a real span the dispatcher can attach events to, the
+// way the HTTP handler does, and returns the recorder holding it. The
+// returned end must be called before the span is inspected.
+func recordingSpan(t *testing.T) (context.Context, *tracetest.SpanRecorder, func()) {
+	t.Helper()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	ctx, span := provider.Tracer("test").Start(context.Background(), "optimization.OptimizeSync")
+
+	return ctx, recorder, func() { span.End() }
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	var captured bytes.Buffer
+	previousWriter, previousFlags := log.Writer(), log.Flags()
+	log.SetOutput(&captured)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(previousWriter)
+		log.SetFlags(previousFlags)
+	})
+
+	return &captured
+}
+
+func eventNamed(t *testing.T, recorder *tracetest.SpanRecorder, name string) sdktrace.Event {
+	t.Helper()
+
+	for _, span := range recorder.Ended() {
+		for _, event := range span.Events() {
+			if event.Name == name {
+				return event
+			}
+		}
+	}
+
+	t.Fatalf("no %q event was recorded on any span", name)
+	return sdktrace.Event{}
+}
+
+func eventAttribute(t *testing.T, event sdktrace.Event, key string) string {
+	t.Helper()
+
+	for _, kv := range event.Attributes {
+		if string(kv.Key) == key {
+			return kv.Value.AsString()
+		}
+	}
+
+	t.Fatalf("event %q carries no %q attribute", event.Name, key)
+	return ""
+}
+
+// unservable is a provider published against an adapter this broker has no
+// client for. The adapter deliberately differs from the id, so an assertion
+// on one cannot pass by reading the other.
+func unservable() *engine.VendorConfig {
+	config := vendorConfig("orphan", 1) // cheapest, so it is ranked first
+	config.Adapter = "google-fleet-routing"
+	return config
+}
+
+// VCAT-23: the decisive case. The request is served, so nothing is returned
+// to the caller about the skip — if it is not recorded where it happens, the
+// misconfigured pool is invisible for exactly as long as something else can
+// cover for it.
+func TestDispatcherRecordsAnUnservableVendorEvenWhenALaterVendorSucceeds(t *testing.T) {
+	logs := captureLogs(t)
+	ctx, recorder, endSpan := recordingSpan(t)
+
+	backup := &stubVendor{name: "pricey", out: aRoute()}
+	dispatcher, _ := newTestDispatcher(t,
+		[]*engine.VendorConfig{unservable(), vendorConfig("pricey", 90)},
+		backup,
+	)
+
+	if _, err := dispatcher.OptimizeSync(ctx, twoStopRequest()); err != nil {
+		t.Fatalf("expected the servable vendor to answer the request, got %v", err)
+	}
+	if backup.calls != 1 {
+		t.Fatalf("expected the runner-up to serve the request, got %d calls", backup.calls)
+	}
+
+	endSpan()
+
+	event := eventNamed(t, recorder, "dispatch.vendor_unservable")
+	if got := eventAttribute(t, event, "vendor.id"); got != "orphan" {
+		t.Errorf("event vendor.id = %q, want %q", got, "orphan")
+	}
+	if got := eventAttribute(t, event, "vendor.adapter"); got != "google-fleet-routing" {
+		t.Errorf("event vendor.adapter = %q, want %q", got, "google-fleet-routing")
+	}
+
+	logged := logs.String()
+	if !strings.Contains(logged, "orphan") {
+		t.Errorf("expected the skipped vendor id in the log, got %q", logged)
+	}
+	if !strings.Contains(logged, "google-fleet-routing") {
+		t.Errorf("expected the unservable adapter in the log, got %q", logged)
+	}
 }
