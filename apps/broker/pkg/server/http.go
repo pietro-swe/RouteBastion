@@ -26,6 +26,7 @@ import (
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/env"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/httputils"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/middlewares"
+	"github.com/redis/go-redis/v9"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -71,8 +72,15 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 	// not carry its own. Price-led, with latency a close second.
 	defaultWeights := engine.Weights{Price: 0.5, Latency: 0.3, NetworkHops: 0.2}
 
+	// TODO(T10): the Redis address, password and refresh interval come from
+	// the environment, and the refresh worker is started, in T10. Until then
+	// this is the minimum needed to compose the new source.
 	selectionEngine := engine.NewEngine(
-		vendorcatalog.NewStaticSource(config.EnableFakeVendor),
+		vendorcatalog.NewRedisSource(
+			vendorcatalog.NewRedisReader(redis.NewClient(&redis.Options{})),
+			vendorcatalog.DefaultKey,
+			config.EnableFakeVendor,
+		),
 		trace,
 	)
 	if err := selectionEngine.Initialize(context.Background()); err != nil {
