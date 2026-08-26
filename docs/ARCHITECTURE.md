@@ -163,7 +163,7 @@ O desfecho distingue três casos, e a distinção é deliberada: uma **recusa** 
 
 ## Diagrama Entidade-Relacionamento
 
-![Diagrama Entidade-Relacionamento](images/erd/2026-08-17.png)
+![Diagrama Entidade-Relacionamento](images/erd/2026-08-25.png)
 
 - Link para documentação no dbdiagram: https://dbdocs.io/pietro.developer/RouteBastionDB
 - Senha: Consultar com membro do projeto

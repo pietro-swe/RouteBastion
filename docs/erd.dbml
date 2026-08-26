@@ -1,0 +1,412 @@
+Project RouteBastion {
+  database_type: 'PostgreSQL'
+  Note: '''
+RouteBastion is a Broker for Vehicle Routing Problem (VRP) APIs from different Cloud Providers.
+
+Scope: this ERD is the authoritative schema. The `admin-api` implements everything here
+EXCEPT the Optimizations section, which is planned and not yet migrated.
+
+Conventions:
+- UUID primary keys default to `uuidv7()` (requires PostgreSQL 18+).
+- Config entities soft-delete via `deleted_at`; `admins` is the exception (physical delete).
+- Lookup tables use non-incremental integer ids assigned by the seed, never a sequence,
+  so they stay stable across environments and re-seeds. Their `key` column is the
+  cross-service contract consumed by the broker; the integer id never leaves the Admin API.
+'''
+}
+
+// ---- Admins ----
+Table admins as adm {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  name text [not null]
+  email text [unique, not null]
+  birth_date timestamp [not null]
+  password_hash text [null, default: null]
+  status admin_status [not null, default: 'ACTIVE']
+  status_changed_at timestamp [null, default: null]
+  is_password_creation_pending bool [not null, default: true]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+
+  Note: '''
+No `deleted_at`: admins are deleted physically.
+`password_hash` is nullable because an admin can be registered before setting a password
+(`is_password_creation_pending`).
+'''
+}
+// ---- END Admins ----
+
+// ---- Customers ----
+Table customers as cs {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  name text [not null]
+  business_identifier text [not null]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+  deleted_at timestamp [null, default: null]
+
+  Indexes {
+    business_identifier [unique, name: 'customers_business_identifier_unique']
+  }
+
+  Note: 'business_identifier is unique only among active rows (partial index WHERE deleted_at IS NULL), so an identifier freed by a soft-delete becomes reusable. DBML cannot express the WHERE clause.'
+}
+
+
+Table api_keys as ak {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  customer_id uuid [not null, ref: > cs.id]
+
+  key_hash text [not null, unique]
+  name text [not null]
+  last4 text [not null]
+
+  revoked_at timestamp [null, default: null]
+  last_used_at timestamp [null, default: null]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+
+  Indexes {
+    customer_id [name: 'idx_api_keys_customer_id']
+    (customer_id, created_at) [name: 'idx_api_keys_customer_id_created_at_desc_active']
+  }
+
+  Note: 'The second index is partial and descending in the database: (customer_id, created_at DESC NULLS LAST) WHERE revoked_at IS NULL. It serves the paginated listing of active keys.'
+}
+
+
+Table constraints as cst {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  customer_id uuid [not null, ref: > cs.id]
+
+  kind constraint_kind [not null]
+  value jsonb [not null]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+  deleted_at timestamp [null, default: null]
+
+  Indexes {
+    customer_id [name: 'idx_constraints_customer_id']
+    customer_id [name: 'idx_constraints_active']
+    (customer_id, kind) [unique, name: 'idx_unique_constraints_customer_id_kind']
+  }
+
+  Note: 'idx_constraints_active is partial: WHERE deleted_at IS NULL.'
+}
+
+
+Table vehicles as v {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  customer_id uuid [not null, ref: > cs.id]
+
+  plate text [not null]
+  capacity float8 [not null]
+  cargo_type cargo_kind [not null]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+  deleted_at timestamp [null, default: null]
+
+  Indexes {
+    customer_id [name: 'idx_vehicles_customer_id']
+    plate [name: 'idx_vehicles_plate']
+    (customer_id, plate) [unique, name: 'idx_unique_vehicles_customer_id_plate']
+  }
+}
+// ---- END Customers ----
+
+// ---- Optimizations (PLANNED — not implemented in admin-api) ----
+Table optimizations as opt {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  customer_id uuid [not null, ref: > cs.id]
+
+  kind request_kind [not null]
+
+  created_at timestamp [not null, default: `now()`]
+
+  Indexes {
+    customer_id [name: 'idx_optimizations_customer_id']
+  }
+
+  Note: 'Planned. No migration creates this table yet — the Admin API control plane only manages config entities.'
+}
+
+
+Table optimization_runs as optr {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  optimization_id uuid [not null, ref: > opt.id]
+  provider_id uuid [not null, ref: > p.id]
+
+  status optimization_status [not null]
+  cost numeric(10,2) [not null]
+
+  started_at timestamp [not null, default: `now()`]
+  ended_at timestamp [null, default: null]
+
+  Indexes {
+    optimization_id [name: 'idx_optimization_runs_optimization_id']
+    provider_id [name: 'idx_optimization_runs_provider_id']
+  }
+
+  Note: 'Planned. A provider has many runs, so this is many-to-one, not one-to-one.'
+}
+
+
+Table optimization_waypoints as opt_wp {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  optimization_id uuid [not null, ref: > opt.id]
+
+  sequence integer [not null]
+  latitude float8 [not null]
+  longitude float8 [not null]
+
+  Indexes {
+    optimization_id [name: 'idx_optimization_waypoints_optimization_id']
+    (optimization_id, sequence) [unique]
+  }
+
+  Note: 'Planned.'
+}
+
+
+Table optimization_vehicles as ov {
+  optimization_id uuid [not null, ref: > opt.id]
+  vehicle_id uuid [not null, ref: > v.id]
+
+  Indexes {
+    (optimization_id, vehicle_id) [pk]
+    optimization_id [name: 'idx_optimization_vehicle_optimization_id']
+    vehicle_id [name: 'idx_optimization_vehicle_vehicle_id']
+  }
+
+  Note: 'Planned.'
+}
+// ---- END Optimizations ----
+
+// ---- Providers ----
+Table providers as p {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  name text [not null]
+
+  adapter_id integer [not null, ref: > ad.id]
+
+  communication_method_id integer [not null, ref: > cm.id]
+  connection_url text [not null]
+
+  created_at timestamp [not null, default: `now()`]
+  modified_at timestamp [null, default: null]
+  deleted_at timestamp [null, default: null]
+
+  Indexes {
+    id [name: 'idx_providers_active']
+    adapter_id [name: 'idx_providers_adapter_id']
+    communication_method_id [name: 'idx_providers_communication_method_id']
+    name [unique, name: 'providers_name_unique']
+  }
+
+  Note: '''
+The provider aggregate feeds the broker's engine.VendorConfig in full.
+
+`connection_url` is singular by design: VendorConfig carries exactly one ConnectionMethod
+and one ConnectionURL, so a provider does too. A provider with several endpoints is not
+representable, and would require going back to a child table.
+
+The url is scheme-permissive — a Protocol Buffers endpoint is a `host:port` pair, not an
+http(s) URL.
+
+`idx_providers_active` and `providers_name_unique` are both partial (WHERE deleted_at IS
+NULL), so a name freed by a soft-delete becomes reusable.
+'''
+}
+
+Table provider_features as pft {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  provider_id uuid [not null, ref: - p.id]
+
+  supports_async_operations boolean [not null]
+  supports_textual_address boolean [not null]
+
+  Indexes {
+    provider_id [name: 'idx_provider_features_provider_id']
+  }
+
+  Note: 'Boolean capabilities the engine narrows candidates on. No timestamps and no deleted_at: the row is written in the same transaction as its provider and is unreachable without it.'
+}
+
+Table provider_constraints as pct {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  provider_id uuid [not null, ref: - p.id]
+
+  max_sync_waypoints integer [not null]
+  max_async_waypoints integer [not null]
+  sla numeric(5,2) [not null]
+
+  Indexes {
+    provider_id [name: 'idx_provider_constraints_provider_id']
+  }
+
+  Note: '''
+The numeric thresholds the engine's narrowing filters decide on.
+
+The waypoint ceiling is a sync/async PAIR, because the engine narrows with
+`SupportsAsync && count <= MaxAsyncWaypoints`. supports_async_operations and
+max_async_waypoints are validated together: true requires a ceiling >= 1, false requires 0.
+
+`sla` lives here rather than with pricing because it is a filter input, not a score input.
+'''
+}
+
+Table provider_pricing as pp {
+  id uuid [pk, not null, default: `uuidv7()`]
+
+  provider_id uuid [not null, ref: - p.id]
+
+  price_type_id integer [not null, ref: > pt.id]
+  price numeric(12,6) [not null]
+
+  Indexes {
+    provider_id [name: 'idx_provider_pricing_provider_id']
+  }
+
+  Note: 'Separate from provider_constraints because price is an input to SCORING, not to filtering: the effective price is derived from price_type (PER_REQUEST -> price; PER_WAYPOINT -> price x waypoints). Six decimals because per-waypoint pricing lands in the thousandths.'
+}
+
+Table provider_security_certificates as psc {
+  provider_id uuid [not null, ref: > p.id]
+  certificate_id integer [not null, ref: > sc.id]
+
+  Indexes {
+    (provider_id, certificate_id) [pk]
+    provider_id [name: 'idx_provider_security_certificates_provider_id']
+  }
+
+  Note: 'Pure join table: no surrogate id and no deleted_at, because the pair IS the row and carries nothing else. Reconciled by delete-then-insert rather than by diffing.'
+}
+// ---- END Providers ----
+
+// ---- Lookups ----
+Table communication_methods as cm {
+  id integer [pk, not null]
+  key text [not null, unique]
+  label text [not null]
+
+  Records {
+    1, 'HTTP', 'HTTP'
+    2, 'PROTOCOL_BUFFERS', 'Protocol Buffers'
+  }
+
+  Note: '''
+Ids 1/2 happen to equal the broker's engine.Http/ProtocolBuffers, but that is a
+coincidence and NOT a convention — the sibling lookups cannot repeat it, since their Go
+counterparts start their iota at 0. Map by `key`, never by id.
+'''
+}
+
+Table adapters as ad {
+  id integer [pk, not null]
+  key text [not null, unique]
+  label text [not null]
+
+  Records {
+    1, 'google-fleet-routing', 'Google Cloud Fleet Routing'
+    2, 'google-routes', 'Google Maps Routes'
+    3, 'fake', 'Fake Route Optimizer (desenvolvimento)'
+  }
+
+  Note: '''
+Names the integration code that serves a provider. Deliberately separate from providers.id:
+the id identifies the record, the adapter identifies the code that talks to it. `key`
+matches the broker's vendorrouter.Adapter* constants verbatim.
+'''
+}
+
+Table price_types as pt {
+  id integer [pk, not null]
+  key text [not null, unique]
+  label text [not null]
+
+  Records {
+    1, 'PER_REQUEST', 'Por requisição'
+    2, 'PER_WAYPOINT', 'Por waypoint'
+  }
+
+  Note: 'Note the id offset: the Go PriceType iota starts at 0, so these ids are deliberately NOT the Go values.'
+}
+
+Table security_certificates as sc {
+  id integer [pk, not null]
+  key text [not null, unique]
+  label text [not null]
+
+  Records {
+    1, 'ISO_IEC_27001', 'ISO/IEC 27001'
+    2, 'ISO_IEC_27017', 'ISO/IEC 27017'
+    3, 'ISO_IEC_27018', 'ISO/IEC 27018'
+    4, 'SOC1', 'SOC 1'
+    5, 'SOC2', 'SOC 2'
+    6, 'SOC3', 'SOC 3'
+    7, 'PCI_DSS', 'PCI DSS'
+    8, 'HIPAA', 'HIPAA'
+    9, 'FedRAMP', 'FedRAMP'
+    10, 'CSA_STAR', 'CSA STAR'
+    11, 'HITRUST_CSF', 'HITRUST CSF'
+  }
+
+  Note: 'Rows follow the order of engine.SecurityCertificate in the broker, whose iota starts at 0 — so id = iota + 1.'
+}
+// ---- END Lookups ----
+
+// ---- Types, Enums ----
+Enum constraint_kind {
+  budget
+  availability
+  performance
+  security
+  feature
+}
+
+Enum optimization_status {
+  enqueued
+  running
+  executed
+  failed
+  canceled
+}
+
+Enum request_kind {
+  sync
+  batch
+}
+
+Enum cargo_kind {
+  bulk_cargo
+  containerized_cargo
+  refrigerated_cargo
+  dry_cargo
+  alive_cargo
+  dangerous_cargo
+  fragile_cargo
+  indivisible_and_exceptional_cargo
+  vehicle_cargo
+}
+
+Enum admin_status {
+  ACTIVE
+  BLOCKED
+}
+// ---- END Types, Enums ----
