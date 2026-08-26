@@ -247,31 +247,31 @@ the last catalogue and the log names the failure. Start it again and updates res
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| VCAT-01 | P1 | Tasks | Pending |
-| VCAT-02 | P1 | Tasks | Pending |
-| VCAT-03 | P2 | Tasks | Pending |
-| VCAT-04 | P1 | Tasks | Pending |
-| VCAT-05 | P1 | Tasks | Pending |
-| VCAT-06 | P2 | Tasks | Pending |
-| VCAT-07 | P2 | Tasks | Pending |
-| VCAT-08 | Edge | Tasks | Pending |
-| VCAT-09 | Edge | Tasks | Pending |
-| VCAT-10 | Edge | Tasks | Pending |
-| VCAT-11 | P3 | Tasks | Pending |
-| VCAT-12 | Edge | Tasks | Pending |
-| VCAT-13 | P3 | Tasks | Pending |
-| VCAT-14 | P2 | Tasks | Pending |
-| VCAT-15 | P2 | Tasks | Pending |
-| VCAT-16 | Edge | Tasks | Pending |
-| VCAT-17 | P3 | Tasks | Pending |
-| VCAT-18 | Edge | Tasks | Pending |
-| VCAT-19 | P3 | Tasks | Pending |
-| VCAT-20 | P1 | Tasks | Pending |
-| VCAT-21 | P1 | Tasks | Pending |
-| VCAT-22 | P2 | Tasks | Pending |
-| VCAT-23 | Edge | Tasks | Pending |
-| VCAT-24 | P1 | Tasks | Pending |
-| VCAT-25 | P2 | Tasks | Pending |
+| VCAT-01 | P1 | Execute | Pending |
+| VCAT-02 | P1 | Execute | Pending |
+| VCAT-03 | P2 | Execute | Pending |
+| VCAT-04 | P1 | Execute | Pending |
+| VCAT-05 | P1 | Execute | ✅ Done (T1) |
+| VCAT-06 | P2 | Execute | Pending |
+| VCAT-07 | P2 | Execute | Pending |
+| VCAT-08 | Edge | Execute | Pending |
+| VCAT-09 | Edge | Execute | Pending |
+| VCAT-10 | Edge | Execute | Pending |
+| VCAT-11 | P3 | Execute | Pending |
+| VCAT-12 | Edge | Execute | Pending |
+| VCAT-13 | P3 | Execute | Pending |
+| VCAT-14 | P2 | Execute | Pending |
+| VCAT-15 | P2 | Execute | Pending |
+| VCAT-16 | Edge | Execute | Pending |
+| VCAT-17 | P3 | Execute | Pending |
+| VCAT-18 | Edge | Execute | Pending |
+| VCAT-19 | P3 | Execute | Pending |
+| VCAT-20 | P1 | Execute | Pending |
+| VCAT-21 | P1 | Execute | Pending |
+| VCAT-22 | P2 | Execute | Pending |
+| VCAT-23 | Edge | Execute | Pending |
+| VCAT-24 | P1 | Execute | Pending |
+| VCAT-25 | P2 | Execute | Pending |
 
 **Coverage:** 25 total, **25 mapped to tasks, 0 unmapped** ✅ — see `tasks.md` § Requirement Coverage
 
