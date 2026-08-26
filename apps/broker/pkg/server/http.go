@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -41,7 +42,10 @@ type Server struct {
 	Dispatcher *optimization.Dispatcher
 }
 
-func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, io.Closer, auth.UsageRecorder) {
+func NewHTTPServer(
+	config env.AppEnvConfig,
+	trace trace.Tracer,
+) (*http.Server, io.Closer, auth.UsageRecorder, *vendorcatalog.Refresher) {
 	port, err := strconv.Atoi(config.ServerPort)
 	if err != nil {
 		log.Fatalf("could not cast server port: %v", err)
@@ -72,20 +76,35 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 	// not carry its own. Price-led, with latency a close second.
 	defaultWeights := engine.Weights{Price: 0.5, Latency: 0.3, NetworkHops: 0.2}
 
-	// TODO(T10): the Redis address, password and refresh interval come from
-	// the environment, and the refresh worker is started, in T10. Until then
-	// this is the minimum needed to compose the new source.
+	cache := redis.NewClient(&redis.Options{
+		Addr:     net.JoinHostPort(config.RedisHost, config.RedisPort),
+		Password: config.RedisPassword,
+	})
+
 	selectionEngine := engine.NewEngine(
 		vendorcatalog.NewRedisSource(
-			vendorcatalog.NewRedisReader(redis.NewClient(&redis.Options{})),
+			vendorcatalog.NewRedisReader(cache),
 			vendorcatalog.DefaultKey,
 			config.EnableFakeVendor,
 		),
 		trace,
 	)
+
+	// The error is deliberately fatal. The source has already applied the
+	// boot policy by the time it gets here: an absent or undecodable
+	// catalogue was retried and degraded to an empty pool, and with
+	// ENABLE_FAKE_VENDOR on even an unreachable cache degrades to the fake
+	// alone (VCAT-19). What is left is an unreachable cache with the flag
+	// off, which is production missing its catalogue — a broker that routes
+	// nothing should say so and exit, not serve 404s.
 	if err := selectionEngine.Initialize(context.Background()); err != nil {
 		log.Fatalf("could not load the vendor catalogue: %v", err)
 	}
+
+	refresher := vendorcatalog.NewRefresher(
+		selectionEngine,
+		time.Duration(config.CatalogRefreshIntervalS)*time.Second,
+	)
 
 	// The catalogue and the client registry read the same flag, so a vendor
 	// in the pool always has an implementation behind it.
@@ -121,7 +140,7 @@ func NewHTTPServer(config env.AppEnvConfig, trace trace.Tracer) (*http.Server, i
 		WriteTimeout: 30 * time.Second,
 	}
 
-	return server, closer, usage
+	return server, closer, usage, refresher
 }
 
 func (s *Server) registerCustomValidators() {

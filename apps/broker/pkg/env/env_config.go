@@ -16,6 +16,15 @@ type AppEnvConfig struct {
 
 	EnableFakeVendor bool `mapstructure:"ENABLE_FAKE_VENDOR"`
 
+	// The broker's own cache, where the Admin API publishes the vendor
+	// catalogue. CatalogRefreshIntervalS is in seconds and is allowed to be
+	// absent: nothing here sets a viper default and app.env is gitignored, so
+	// an unset value arrives as 0 and the refresher resolves it in code.
+	RedisHost               string `mapstructure:"REDIS_HOST"`
+	RedisPort               string `mapstructure:"REDIS_PORT"`
+	RedisPassword           string `mapstructure:"REDIS_PASSWORD"`
+	CatalogRefreshIntervalS int    `mapstructure:"CATALOG_REFRESH_INTERVAL_S"`
+
 	DBUsername string `mapstructure:"DB_USERNAME"`
 	DBPassword string `mapstructure:"DB_PASSWORD"`
 	DBHost     string `mapstructure:"DB_HOST"`
