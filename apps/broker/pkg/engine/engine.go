@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/concurrency"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/customerrors"
@@ -34,7 +35,17 @@ type Engine struct {
 	source VendorConfigSource
 	tracer oteltrace.Tracer
 
-	configs  *concurrency.SafeMap[string, *VendorConfig]
+	// configs holds ONE immutable generation of the administered catalogue.
+	// A refresh builds the next generation off to the side and publishes it
+	// with a single Store, so no reader ever observes a half-applied
+	// catalogue, and a selection that has loaded the pointer keeps working
+	// against the generation it took. The map behind the pointer is never
+	// written to after the Store.
+	configs atomic.Pointer[map[string]*VendorConfig]
+
+	// runtimes stays a by-value SafeMap with copy-on-write: it is telemetry
+	// this broker observed, it survives every config generation, and it is
+	// written far more often than the catalogue is (AD-013).
 	runtimes *concurrency.SafeMap[string, VendorRuntime]
 }
 
@@ -46,18 +57,45 @@ func NewEngine(source VendorConfigSource, tracer oteltrace.Tracer) *Engine {
 		tracer = otel.Tracer(engineTracerName)
 	}
 
-	return &Engine{
+	engine := &Engine{
 		source:   source,
 		tracer:   tracer,
-		configs:  concurrency.NewSafeMap[string, *VendorConfig](),
 		runtimes: concurrency.NewSafeMap[string, VendorRuntime](),
 	}
+
+	// An empty first generation, so every reader can load the pointer without
+	// a nil check even before the first refresh.
+	empty := map[string]*VendorConfig{}
+	engine.configs.Store(&empty)
+
+	return engine
 }
 
-// Initialize loads the vendor catalogue and seeds an empty runtime for each
-// vendor. Vendors start with no telemetry, which the scoring pass treats as
-// a neutral score rather than as a zero.
+// Initialize is the boot-time name for Refresh. There is deliberately only
+// one code path: a separate boot path is a path free to drift from the one
+// that runs for the rest of the process's life.
 func (e *Engine) Initialize(ctx context.Context) error {
+	return e.Refresh(ctx)
+}
+
+// Refresh replaces the vendor pool with the catalogue the source currently
+// serves.
+//
+// The next generation is built off to the side and published with a single
+// Store, so the replacement is wholesale and atomic: a vendor the catalogue
+// no longer lists stops being a candidate immediately, and no reader can
+// observe a pool that is half old and half new.
+//
+// The observed runtimes are deliberately left alone. Config is administered
+// and replaced; telemetry is observed and preserved (AD-013). A runtime
+// orphaned by a deleted vendor is not pruned either — snapshotCandidates
+// iterates the generation, so it is unreachable the moment its config is
+// gone, and it becomes useful again for free if the provider is
+// re-registered under the same id.
+//
+// On failure the previous generation is left in place: a cache blip must not
+// empty the pool.
+func (e *Engine) Refresh(ctx context.Context) error {
 	configs, err := e.source.FetchVendorConfigs(ctx)
 	if err != nil {
 		return customerrors.NewInfrastructureError(
@@ -67,12 +105,22 @@ func (e *Engine) Initialize(ctx context.Context) error {
 		)
 	}
 
+	generation := make(map[string]*VendorConfig, len(configs))
 	for _, config := range configs {
-		e.configs.Set(config.ID, config)
+		generation[config.ID] = config
+
+		// Seeded BEFORE the swap, and for every generation: ObserveLatency
+		// returns early when the runtime key is missing, so a vendor this
+		// refresh introduces would otherwise discard every latency sample it
+		// ever produced — silently, and forever. Vendors start with no
+		// telemetry, which the scoring pass treats as a neutral score rather
+		// than as a zero.
 		if _, exists := e.runtimes.Get(config.ID); !exists {
 			e.runtimes.Set(config.ID, VendorRuntime{})
 		}
 	}
+
+	e.configs.Store(&generation)
 
 	return nil
 }
@@ -111,13 +159,18 @@ func (e *Engine) SetOfflineStatus(vendorID string, isOffline bool) {
 // dispatcher uses it to walk the ranking in a SelectionTrace, which carries
 // vendor IDs but deliberately not dispatch concerns.
 func (e *Engine) VendorConfig(id string) (*VendorConfig, bool) {
-	return e.configs.Get(id)
+	config, exists := (*e.configs.Load())[id]
+	return config, exists
 }
 
 // snapshotCandidates builds this request's private working set: the shared
 // config pointer plus a COPY of the runtime telemetry.
+//
+// The generation is loaded ONCE. A refresh landing mid-selection publishes a
+// different pointer, which this selection never sees — it finishes against
+// the catalogue it started on.
 func (e *Engine) snapshotCandidates() []candidate {
-	configs := e.configs.Values()
+	configs := *e.configs.Load()
 
 	candidates := make([]candidate, 0, len(configs))
 	for _, config := range configs {
