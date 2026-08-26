@@ -1,9 +1,26 @@
 # Vendor Catalogue Publisher — Validation
 
-**Date**: 2026-08-26
 **Spec**: `.specs/features/vendor-catalog-publisher/spec.md`
-**Diff range**: `b7bc23f..HEAD` (branch `feat/vendor-catalog-publisher`, 17 commits — 11 implementation tasks + 6 doc/build follow-ups)
 **Verifier**: independent sub-agent (author ≠ verifier), evidence-or-zero
+**Final verdict**: ✅ **PASS** — sensor-clean at iteration 1. 25/25 ACs matched the spec-defined outcome; 13 mutations killed, 0 survived.
+
+### Iteration history
+
+| Iteration | Date | Head | Verdict | Sensor | Gate |
+| --- | --- | --- | --- | --- | --- |
+| 0 — initial pass | 2026-08-26 | `b273b77` | ❌ FAIL | 11 injected, 9 killed, **2 survived** | 681 passed |
+| 1 — re-verification | 2026-08-26 | `9618dbf` | ✅ **PASS** | 13 injected, **13 killed, 0 survived** | 682 passed |
+
+Iteration 0's report is preserved below unedited; iteration 1 is appended after it.
+
+---
+
+---
+
+# Iteration 0 — initial pass (❌ FAIL, superseded)
+
+**Date**: 2026-08-26
+**Diff range**: `b7bc23f..HEAD` (branch `feat/vendor-catalog-publisher`, 17 commits — 11 implementation tasks + 6 doc/build follow-ups)
 **Verdict**: ❌ **FAIL** — 2 surviving mutants. Both are narrow (observability text and a swap-ordering invariant); the feature's core behaviour is exceptionally well pinned.
 
 ---
@@ -201,3 +218,250 @@ Noted, out of scope per the orchestrator: `concurrency.SafeMap.Snapshot()` is no
 **Issues found**: two surviving mutants, both narrow and both listed above with fix tasks — the VCAT-12 drop logs (observability) and the VCAT-25 seed-before-swap ordering (a latent race, correct as written today).
 
 **Next steps**: apply Fix 1 and Fix 2 (both are test-only additions; neither requires touching production code), correct VCAT-02's wording per Fix 3, then re-run the sensor on mutations 1 and 11 to confirm they die. Iteration 1 of a maximum of 3.
+
+---
+
+---
+
+# Iteration 1 — re-verification (✅ PASS)
+
+**Date**: 2026-08-26
+**Head**: `9618dbf` — `test(broker): pin the two invariants the verifier's mutants survived`
+**Diff re-verified**: `b273b77..9618dbf` (the fix commit) on top of the iteration-0 range
+**Verifier**: fresh independent sub-agent (author ≠ verifier). The fix author's claims were **re-derived, not trusted** — every number below was measured in this pass.
+**Baseline tree**: `git write-tree` = `ec757ddd7275e161cf087357894514be154db477`, re-checked after every mutation revert.
+
+---
+
+## Fix-commit audit
+
+`git show --stat 9618dbf` — **no production code was touched**, confirmed rather than assumed:
+
+| File | Δ | Kind |
+| --- | --- | --- |
+| `apps/broker/internal/infra/vendorcatalog/decode_test.go` | +19 −0 | test |
+| `apps/broker/pkg/engine/engine_test.go` | +84 −0 | test |
+| `.specs/features/vendor-catalog-publisher/spec.md` | +5 −2 | doc (VCAT-02 wording) |
+| `.specs/features/vendor-catalog-publisher/validation.md` | +203 | doc (iteration-0 report) |
+| `.specs/LESSONS.md`, `.specs/lessons.json` | +24 / +74 −1 | script-owned lessons |
+
+Purely additive on the test side — **zero deleted test lines**, so no assertion was weakened to accommodate the fix.
+
+---
+
+## Gap 1 — VCAT-12 drop logs (iteration-0 mutation 11)
+
+**Mutation re-applied**: `decode.go:113` and `decode.go:169` — both `log.Printf` calls stripped of their identifiers (`"[Broker] dropping a vendor from the catalogue"` / `"[Broker] dropping an unknown security certificate"`), args removed so the build stays clean.
+
+**Result**: ✅ **KILLED** — deterministic, two tests and three assertions fire:
+
+```
+--- FAIL: TestDecodeCatalogueDropsOnlyTheEntryCarryingAnUnknownField
+    decode_test.go:110: expected the drop to name the dropped vendor, got "[Broker] dropping a vendor from the catalogue"
+--- FAIL: TestDecodeCatalogueDropsAnUnknownCertificateAndKeepsTheVendor
+    decode_test.go:203: expected the dropped certificate to be named, got "[Broker] dropping an unknown security certificate"
+    decode_test.go:206: expected the drop to name the vendor holding it, got "[Broker] dropping an unknown security certificate"
+```
+
+Both mutated sites are covered **independently** — `:113` by the first test, `:169` by the second — so neither can be gutted alone.
+
+**Helper soundness checked, not assumed**: `captureLogs` (`redis_source_test.go:67`) saves and restores both `log.Writer()` and `log.Flags()` under `t.Cleanup`, and no test in either package calls `t.Parallel()` (0 matches), so there is no cross-test log bleed that could make these assertions pass for the wrong reason.
+
+**Revert verified**: tree back to `ec757ddd…`, `git status --porcelain` clean.
+
+---
+
+## Gap 2 — VCAT-25 seed-before-swap ordering (iteration-0 mutation 1)
+
+**Mutation re-applied**: in `Refresh` (`engine.go:108-123`), the runtime-seeding loop moved to **after** `e.configs.Store(&generation)` — the generation map is built and published first, then runtimes are seeded in a second pass over `configs`.
+
+**This is the single most important claim in the fix, so it was measured in both directions rather than sampled once.**
+
+### Mutant kill rate — 40/40
+
+| Configuration | Runs | Killed | Survived |
+| --- | --- | --- | --- |
+| `GOMAXPROCS` default (16 cores) | 25 | **25** | 0 |
+| `GOMAXPROCS=1` | 5 | **5** | 0 |
+| `GOMAXPROCS=2` | 5 | **5** | 0 |
+| `GOMAXPROCS=4` | 5 | **5** | 0 |
+| **Total** | **40** | **40** | **0** |
+
+All 25 default-parallelism logs were inspected: **every one** failed on the intended assertion, not on a race report or a build error — `grep 'DATA RACE'` matched 0 of 25.
+
+```
+--- FAIL: TestRefreshSeedsRuntimesBeforeThePoolBecomesVisible (0.02s)
+    engine_test.go:455: vendor "vendor-0-201" was reachable in the pool before its
+    runtime was seeded: a refresh must seed runtimes before it swaps the generation,
+    or that vendor's first latency sample is silently discarded
+```
+
+The low-`GOMAXPROCS` rows matter because the probe is a busy-spin goroutine: a test that only kills the mutant on a wide machine would be a gate that quietly stops gating in CI. It kills at `GOMAXPROCS=1` too.
+
+### False-red rate — 0/35
+
+| Configuration | Runs | Pass | Fail |
+| --- | --- | --- | --- |
+| `GOMAXPROCS` default (16 cores) | 20 | **20** | 0 |
+| `GOMAXPROCS=1` | 5 | **5** | 0 |
+| `GOMAXPROCS=2` | 5 | **5** | 0 |
+| `GOMAXPROCS=4` | 5 | **5** | 0 |
+| **Total** | **35** | **35** | **0** |
+
+Confirmed the test actually executes rather than silently matching nothing:
+`--- PASS: TestRefreshSeedsRuntimesBeforeThePoolBecomesVisible (0.04s)` under `-run '^…$' -v`.
+
+**Result**: ✅ **KILLED** — 40/40 against the mutant, 35/35 green against the real implementation. The fix author's reported "20 of 20 both ways" is **corroborated and exceeded**; no run in either direction contradicted it.
+
+### Why it is not flaky by construction
+
+- `NewEngine` stores an empty map (`engine.go:69`) and `refreshableEngine` calls `Initialize` before the probe starts, so `*engine.configs.Load()` can never nil-deref — the probe has no start-up race of its own.
+- Ordering is enforced by a real happens-before chain in the correct implementation (`runtimes.Set` under the `SafeMap` mutex, then `configs.Store` on an `atomic.Pointer`; the probe's `Load` then `Get` observes the same order), so a green result is a property, not luck. The 8 × 500-vendor generations only widen the *mutant's* window; they are not what makes the clean run pass.
+
+**Revert verified**: tree back to `ec757ddd…`, `git status --porcelain` clean.
+
+---
+
+## Regression spot-check — 5 of the 9 previously-killed mutations
+
+The fix touched only test files, but the kills were re-run rather than inferred. Five were chosen to span both languages and all four previously-mutated production files.
+
+| # | Iteration-0 id | File | Mutation | Result |
+| --- | --- | --- | --- | --- |
+| R1 | mutation 7 | `decode.go:97` | Remove `DisallowUnknownFields()` from the envelope decoder | ✅ Killed — `decode_test.go:89` "expected the whole read to fail, got 1 vendors" |
+| R2 | mutation 6 | `decode.go:152-160` | Drop both `ok` guards so an unknown enum key falls through to the Go zero value | ✅ Killed — 3 tests, incl. `decode_test.go:244` `PriceType(0)` and `:247` `ConnectionMethod(0)` |
+| R3 | mutation 10 | `refresher.go:72-74` | Remove the `MinRefreshInterval` clamp | ✅ Killed — `refresher_test.go:357` "ticker period = 1s, want 5s" |
+| R4 | mutation 3 | `engine.go:108` | Merge into the loaded generation instead of building a fresh map | ✅ Killed — 3 tests, incl. `engine_test.go:315` "expected the pool to be replaced by [new-a new-b], got [new-a new-b old-a old-b]" |
+| R5 | mutation 8 | `vendor-catalog.ts:109-111` | Drop the `sort` on vendor id, leaving row order | ✅ Killed — `vendor-catalog.spec.ts:136` byte-stability assertion, 1 failed / 130 passed |
+
+**5/5 still killed.** No regression: the added tests did not mask or weaken any existing discrimination.
+
+---
+
+## Discrimination Sensor — iteration 1 total
+
+| Category | Injected | Killed | Survived |
+| --- | --- | --- | --- |
+| Iteration-0 survivors, re-run | 2 | **2** | 0 |
+| Iteration-0 kills, re-run (regression) | 5 | **5** | 0 |
+| Repeat runs of the ordering mutant (reliability) | +39 | **39** | 0 |
+| **Distinct mutations this pass** | **7** | **7** | **0** |
+
+**Cumulative over both iterations**: 13 distinct mutations, **13 killed, 0 survived**.
+**Sensor depth**: P0-full.
+**Result**: ✅ **PASS**.
+
+---
+
+## Gate Check — all four suites
+
+| Suite | Command | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| Broker | `cd apps/broker && go build ./... && go test ./... -race` | 232 | **232 passed, 0 failed, 0 skipped** — 21 packages (10 with tests, 11 without), 85 of the 232 are subtests; build clean | ✅ |
+| Contracts | `cd apps/packages/contracts && pnpm test` | 131 | **131 passed** (6 files), 612ms | ✅ |
+| Admin API (unit) | `cd apps/admin-api && pnpm test` | 157 | **157 passed** (19 files), 2.26s | ✅ |
+| Admin API (e2e) | `cd apps/admin-api && pnpm test:e2e` | 162 | **162 passed** (14 files), 41.27s (testcontainers) | ✅ |
+
+**Total: 682 passed, 0 failed, 0 skipped.**
+
+Counts were taken from `go test -json` (parsed for `Action == pass/fail/skip`) rather than read off a summary line.
+
+### Test Integrity
+
+- **Delta vs. iteration 0**: 681 → 682, exactly **+1** — `TestRefreshSeedsRuntimesBeforeThePoolBecomesVisible`. The two VCAT-12 assertions were added *inside* existing tests, so they add coverage without adding a test, which is why the broker count moves 231 → 232 and not 231 → 233.
+- **No test was deleted or skipped** in `b273b77..9618dbf`; the diff is +103 −0 across the two test files.
+- `pnpm build` in `apps/admin-api` remains unrun — `EACCES` on a root-owned `dist/` left by the dev container. Known environment defect, not a code defect, and out of scope.
+
+---
+
+## Spec-Precision Gaps — resolution status
+
+### Gap 1 (iteration-0 note 1) — VCAT-02 wording: ✅ **RESOLVED**
+
+`spec.md:118-124` now reads:
+
+> SHALL rewrite that key with the complete current catalogue **without blocking the response**: the publish is dispatched and never awaited, so the caller's result never depends on it.
+
+Re-derived against the code rather than accepted:
+
+- `vendor-catalog.publisher.ts:80-86` — `publishInBackground(): void { this.publish().then(([error]) => …) }` — returns `void`, never awaited, errors handled in the callback.
+- `providers.service.ts:82`, `:131`, `:152` — called on the success branch of create / update / delete, immediately **before** `return`.
+
+The new wording describes exactly this; the old wording ("after the response has been sent") described something the code neither does nor needs to do. It also now matches `context.md`'s confirmed decision. **Closed.**
+
+### Gap 2 (iteration-0 note 2) — VCAT-25 ordering wording: ⚠️ **partially addressed** (cosmetic)
+
+The **substantive** half is closed: the ordering is now pinned by a test (`engine_test.go:394`) and the mutant dies 40/40.
+
+The **documentation** half of iteration-0's Fix 2 ("add the ordering to VCAT-25's wording in `spec.md`") was **not** applied — `spec.md:167-169` is unchanged and still reads:
+
+> WHEN a refresh introduces a vendor that was not in the previous catalogue THEN an empty `VendorRuntime` SHALL be created for it, so that its first observed latency is recorded rather than discarded.
+
+This is **downgraded from a gap to a cosmetic nit**, and it does not affect the verdict, because the AC's purpose clause — *"so that its first observed latency is recorded rather than discarded"* — is a spec-defined outcome the ordering test asserts directly: seeding after the swap opens a window in which exactly that first sample **is** discarded. The assertion is therefore spec-anchored, not merely code-anchored. What is missing is only the explicit phrase "before the generation is published", which would make the invariant readable without inferring it. Already captured as lesson **L-007**.
+
+---
+
+## Re-checked Evidence Rows
+
+| # | Criterion | Spec-defined outcome | `file:line` + assertion expression | Result |
+| --- | --- | --- | --- | --- |
+| **VCAT-12** | Undecodable entry dropped **with its id logged**, rest served; unknown certificate dropped, vendor kept | The drop *and* a log line naming what was lost | Functional: `decode_test.go:103` — `reflect.DeepEqual(ids, []string{goodVendorID})`; `decode_test.go:194` — `reflect.DeepEqual(got.Vendors[0].SecurityCertificates, []engine.SecurityCertificate{ISO_IEC_27001, SOC2})`. Observability: `decode_test.go:109` — `if !strings.Contains(logs.String(), "vendor-unknown-field")`; `decode_test.go:202` — `if !strings.Contains(logs.String(), "ISO_IEC_9001")`; `decode_test.go:205` — `if !strings.Contains(logs.String(), "vendor-partial-certs")`, all over `logs := captureLogs(t)` | ✅ **PASS** (was ❌ GAP) |
+| **VCAT-25** | A refresh that introduces a vendor seeds an empty `VendorRuntime`, so its first latency is recorded not discarded | Runtime exists; first sample lands; and the seed precedes the vendor becoming selectable | End state: `engine_test.go:369` runtime exists, `:373` `HasSample()`, `:376` `LatencyMs.Value() != 120`. Ordering: `engine_test.go:394` `TestRefreshSeedsRuntimesBeforeThePoolBecomesVisible` — concurrent probe at `:410-411` `for _, config := range *engine.configs.Load() { if _, seeded := engine.runtimes.Get(config.ID); !seeded { … } }` over 8 generations × 500 vendors, asserted at `:454` — `case id := <-unseeded: t.Fatalf("vendor %q was reachable in the pool before its runtime was seeded…")` | ✅ **PASS** (was ⚠️ Partial) |
+
+Note: the certificate-drop log assertions are **stronger than VCAT-12 literally requires** — the spec mandates the id only for the *entry* drop, not for the certificate drop. Over-assertion, not a defect.
+
+**Spec-anchored status**: ✅ **25/25 ACs matched the spec-defined outcome.** 1 residual cosmetic wording nit (VCAT-25), 0 gaps.
+
+---
+
+## Tree Integrity
+
+Every mutation was applied to the real file, exercised, then reverted with `git checkout --`, and the tree hash was re-checked each time.
+
+- Baseline at `HEAD` = `9618dbf`: `git write-tree` → `ec757ddd7275e161cf087357894514be154db477`
+- After gap-1 revert: `ec757ddd…` ✅
+- After gap-2 revert: `ec757ddd…` ✅
+- After R5 (final) revert: `ec757ddd…` ✅
+- `git status --porcelain`: clean apart from this file.
+- The pre-existing unrelated `stash@{0}` was never touched. All scratch logs were written to the session scratchpad, never into the repo.
+
+---
+
+## Requirement Traceability Update
+
+| Requirement | Iteration 0 | Iteration 1 |
+| --- | --- | --- |
+| VCAT-01, 03–11, 13–24 | ✅ Verified | ✅ **Verified** (unchanged) |
+| VCAT-02 | ✅ Verified (wording to correct) | ✅ **Verified** — wording corrected and re-derived against the code |
+| VCAT-12 | ⚠️ Partially verified | ✅ **Verified** — drop-log half now asserted; mutant killed |
+| VCAT-25 | ⚠️ Partially verified | ✅ **Verified** — ordering pinned; mutant killed 40/40 |
+
+**25/25 verified.**
+
+---
+
+## Lessons
+
+Iteration 1 is a clean PASS — **no new lesson recorded**, which is the correct outcome per `lessons.md` ("no signal → no lesson").
+
+The one residual item (VCAT-25's spec wording) is already captured by **L-007** — *"Promote an invariant asserted only in a code comment into the spec's acceptance criterion, so a test has something to anchor to"* — recorded against this same feature in iteration 0. Re-adding it would not raise its distinct-feature recurrence and would only duplicate the entry, so it was deliberately not re-recorded.
+
+L-005 and L-006, recorded from the two survivors, both proved out: the fix that closed them is exactly the behaviour those lessons prescribe.
+
+---
+
+## Summary — Iteration 1
+
+**Overall**: ✅ **Ready.**
+
+**Spec-anchored check**: 25/25 ACs matched the spec-defined outcome (was 24/25). 1 spec-precision gap resolved (VCAT-02), 1 downgraded to a cosmetic wording nit (VCAT-25).
+**Sensor**: 7 distinct mutations this pass, **7/7 killed**; 13/13 cumulative across both iterations, 0 survivors.
+**Reliability of the new ordering probe**: mutant killed **40/40**, real implementation green **35/35**, across four `GOMAXPROCS` settings. It is a gate, not a coin flip.
+**Gate**: 232 + 131 + 157 + 162 = **682 passed, 0 failed, 0 skipped** (+1 vs. iteration 0, exactly the one added test).
+**Regression**: 5 of the 9 iteration-0 kills re-run, **5/5 still killed**.
+
+**What changed and why it holds**: both survivors were missing tests rather than broken code, and both were closed with test-only additions — confirmed by `git show --stat`, not by the author's word. The VCAT-12 drop logs are now asserted at both mutated sites independently. The VCAT-25 ordering is pinned by a probe that observes the window while `Refresh` is in flight, and that probe was measured in both directions rather than assumed.
+
+**Remaining gaps**: none blocking. One cosmetic documentation nit: `spec.md:167-169` still leaves VCAT-25's before-the-swap ordering implicit in its purpose clause rather than stating it. Behaviour is fully covered; only the prose lags.
+
+**Next steps**: none required. Feature is verified and sensor-clean. Iteration 1 of a maximum of 3 — the loop closes here.

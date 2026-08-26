@@ -165,8 +165,10 @@ separable because it adds only the refresh path on the broker side.
 4. **VCAT-03** — WHEN the catalogue is refreshed THEN the `VendorRuntime` observed for every vendor
    that still exists SHALL be preserved unchanged (AD-013).
 5. **VCAT-25** — WHEN a refresh introduces a vendor that was not in the previous catalogue THEN an
-   empty `VendorRuntime` SHALL be created for it, so that its first observed latency is recorded
-   rather than discarded.
+   empty `VendorRuntime` SHALL be created for it **before the new generation becomes visible**, so
+   that its first observed latency is recorded rather than discarded. Seeding after the swap leaves
+   a window in which the vendor is already selectable and `ObserveLatency` still finds no runtime
+   key — the sample is dropped with no error anywhere.
 6. **VCAT-14** — WHEN a refresh lands during an in-flight selection THEN that selection SHALL complete
    against the snapshot it already took, without error.
 7. **VCAT-15** — WHEN two provider mutations are handled concurrently THEN the published catalogue

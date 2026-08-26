@@ -44,7 +44,7 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 
 ## Handoff
 
-**Última atualização:** 2026-08-22
+**Última atualização:** 2026-08-26
 
 **Trabalhos anteriores concluídos:** Fundação da Engine (AD-013 a AD-017, `ac33e21..09326dd`) · `vendor_router` (AD-018, AD-019, `5007c20..ee5b941`) · Observabilidade (AD-020, AD-021, `0d31403..2f5bd57`) · Ligação Engine→despacho (AD-022 a AD-024, `06e46fb..7ed41cd`).
 
@@ -63,11 +63,21 @@ Formato: `AD-NNN | status | data | decisão | motivo`. Status: `active` | `super
 | AD-040 | active | 2026-08-25 | Um provider tem **exatamente um** método de comunicação e **uma** URL, em colunas de `providers` (`communication_method_id` + `connection_url`); `provider_access_methods` foi **dropada**. **Emenda ao AD-039:** a forma gravável volta a ser privada — sem `accessMethods` não há o que omitir. | `engine.VendorConfig` sempre teve **um** `ConnectionMethod` e **uma** `ConnectionURL`. A alternativa era o publicador escolher um dos N por um critério que ninguém especificou. Reforço decisivo: os dois campos são hoje **write-only no broker** — escritos pelo `StaticSource`, lidos por **ninguém** (grep completo em `*.go`); quem roteia é `VendorConfig.Adapter` via `map[string]VendorClient` (AD-022), e os clientes Google deixam o SDK resolver o próprio endpoint. Casar a cardinalidade agora custa zero. Some junto: o diff/soft-delete de sub-linha, a identidade de linha no update, o repeater da UI, o `form.ts` inteiro e a unicidade `(método, url)` — que **nunca teve constraint no banco**, só um `superRefine`. A classe de bug do R-08 (id estrangeiro mutando outro provider) vira impossível por construção. **Custo aceito:** um provedor com múltiplos endpoints exigiria reverter para N — decisão consciente de projeto acadêmico. |
 
 
-**Trabalho atual:** **Colapso dos métodos de acesso do provider para 1:1** — **completo e verificado**. Decisão: AD-040. Commits `a472b4f..9630859`. Migração `0006` aplicada ao banco de dev preservando o provider existente.
+**Trabalho atual:** **Vendor Catalogue Publisher** — **completo e verificado**. Decisões: AD-041, AD-042 (+ emenda ao AD-038). Commits `b7bc23f..HEAD` na branch `feat/vendor-catalog-publisher`. **A primeira feature do repositório a seguir o fluxo tlc-spec-driven do início ao fim**: spec → context → design → tasks → 11 tasks em 4 fases, uma commit atômica cada, com Verifier independente.
 
-**Anterior imediato:** **Configuração completa de vendor na Admin API + Admin UI** — **completo e verificado**. Decisões: AD-037 a AD-039. Commits `327fcfe..33a849a`.
+A Admin API passou a publicar o catálogo de vendors em `vendorcatalog:v1` no `broker-cache` (bootstrap + toda mutação, fire-and-forget com drain no shutdown), e o broker passou a lê-lo num worker de refresh de 30s, trocando o pool inteiro num `atomic.Pointer` e preservando os `VendorRuntime` observados. `vendorcatalog.StaticSource` **deixou de existir**.
 
-**Anteriores:** Remodelagem do payload para rota única (AD-025 a AD-027, `72b81ee..6b01cbf`) · Reconciliação do compose (AD-028 a AD-031) · Health da Admin API (AD-032 a AD-036, `eefbc76..13c37be`).
+Estado dos testes: broker **232** (21 pacotes, `-race`), contracts **131**, admin-api **157** unit + **162** e2e — **682 no total**, nenhum deletado, enfraquecido ou pulado ao longo da feature.
+
+Verificação: o Verifier independente rodou duas iterações. A primeira devolveu **FAIL** com 2 mutantes sobreviventes entre 11 — ambos lacunas de teste, não de código: o log de drop do VCAT-12 não era afirmado por ninguém, e a ordem "semeia runtime antes de trocar a geração" do VCAT-25 não estava fixada (depois que o `Refresh` retorna, as duas ordens são indistinguíveis). Corrigidos em `9618dbf`, só arquivos de teste. A segunda iteração deu **PASS** com **13/13 mutações mortas**. O probe de ordenação foi medido, não presumido: com uma geração matava o mutante em 18 de 20 execuções, com oito matou 40/40 — inclusive sob `GOMAXPROCS=1`, para não virar um gate que só existe em máquina grande.
+
+Relatório completo: `.specs/features/vendor-catalog-publisher/validation.md`.
+
+**Pendências conhecidas, nenhuma bloqueante:** `apps/admin-api/dist` pertence ao root (criado pelo container), então `pnpm build` falha com `EACCES` no host — use `npx tsc --noEmit`; `concurrency.SafeMap.Snapshot()` ficou órfão quando `configs` saiu do SafeMap; os specs do pacote `contracts` seguem fora de qualquer `tsconfig`, logo não são type-checados.
+
+**Anterior imediato:** **Colapso dos métodos de acesso do provider para 1:1** — completo e verificado. Decisão: AD-040. Commits `a472b4f..9630859`. Migração `0006` aplicada ao banco de dev preservando o provider existente.
+
+**Anteriores:** Configuração completa de vendor na Admin API + Admin UI (AD-037 a AD-039, `327fcfe..33a849a`) · Remodelagem do payload para rota única (AD-025 a AD-027, `72b81ee..6b01cbf`) · Reconciliação do compose (AD-028 a AD-031) · Health da Admin API (AD-032 a AD-036, `eefbc76..13c37be`).
 
 > ⚠️ **Nenhum destes seguiu o fluxo tlc-spec-driven.** Todos foram planejados em plan mode a partir de revisão conversacional. Não há specs em `.specs/features/` para eles nem Verifier independente. Os planos ficaram em `~/.claude/plans/`, cada um sobrescrevendo o anterior.
 

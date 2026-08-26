@@ -14,7 +14,7 @@ discrimination sensor).
 **Spec**: `.specs/features/vendor-catalog-publisher/spec.md`
 **Design**: `.specs/features/vendor-catalog-publisher/design.md`
 **Context**: `.specs/features/vendor-catalog-publisher/context.md`
-**Status**: In Progress — all 11 tasks committed, awaiting Verifier
+**Status**: Done — 11 tasks committed; verifier PASS after one fix iteration (13/13 mutations killed)
 
 ---
 
