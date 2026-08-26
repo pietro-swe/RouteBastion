@@ -1,3 +1,4 @@
+import type { VendorCatalogPublisher } from "@Modules/vendor-catalog/vendor-catalog.publisher";
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
 import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { ValidationException } from "@Shared/exceptions/validation.exception";
@@ -83,11 +84,24 @@ const validInput = {
 	securityCertificateIds: [1, 5],
 };
 
+/**
+ * The publisher the service under test was handed by the last `makeService`.
+ * A no-op fake: publishing is fire-and-forget and best-effort, so the service
+ * has nothing to await and nothing to handle — only the decision of *whether*
+ * to call it belongs here (VCAT-02).
+ */
+let publisher: { publishInBackground: ReturnType<typeof vi.fn> };
+
 function makeService(repo: ProvidersRepository): ProvidersService {
 	vi.mocked(repo.listReferenceData).mockResolvedValue(makeReferenceData());
 	vi.mocked(repo.getByName).mockResolvedValue(null);
 
-	return new ProvidersService(repo);
+	publisher = { publishInBackground: vi.fn() };
+
+	return new ProvidersService(
+		repo,
+		publisher as unknown as VendorCatalogPublisher,
+	);
 }
 
 describe("ProvidersService.create — lookup reference validation", () => {
@@ -418,5 +432,119 @@ describe("ProvidersService.delete", () => {
 		expect(error).toBeNull();
 		expect(value).toBeNull();
 		expect(repo.softDelete).toHaveBeenCalledWith(id);
+	});
+});
+
+describe("ProvidersService — republishing the catalogue (VCAT-02)", () => {
+	let repo: ProvidersRepository;
+	let service: ProvidersService;
+	const id = "018f8c2a-0000-7000-8000-000000000000";
+
+	beforeEach(() => {
+		repo = makeRepo();
+		service = makeService(repo);
+	});
+
+	it("republishes after a successful create", async () => {
+		vi.mocked(repo.createAggregate).mockResolvedValue(makeProvider());
+
+		const [error] = await service.create(validInput);
+
+		expect(error).toBeNull();
+		expect(publisher.publishInBackground).toHaveBeenCalledTimes(1);
+	});
+
+	it("republishes after a successful update", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+		vi.mocked(repo.updateAggregate).mockResolvedValue(makeProvider());
+
+		const [error] = await service.update(id, validInput);
+
+		expect(error).toBeNull();
+		expect(publisher.publishInBackground).toHaveBeenCalledTimes(1);
+	});
+
+	it("republishes after a successful delete", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+
+		const [error] = await service.delete(id);
+
+		expect(error).toBeNull();
+		expect(publisher.publishInBackground).toHaveBeenCalledTimes(1);
+	});
+
+	// Every error arm changed nothing, so a publish there would write a
+	// snapshot with no news in it — and, on the duplicate-name arm, would do so
+	// on behalf of a mutation that never happened.
+	it("does not republish when create rejects an unknown lookup reference", async () => {
+		const [error] = await service.create({
+			...validInput,
+			adapterId: 999,
+		});
+
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when create rejects a duplicate name", async () => {
+		vi.mocked(repo.getByName).mockResolvedValue(makeProvider());
+
+		const [error] = await service.create(validInput);
+
+		expect(error).toBeInstanceOf(AlreadyExistsException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when the repository raced another create", async () => {
+		vi.mocked(repo.createAggregate).mockRejectedValue(
+			new AlreadyExistsException("Provider with this name already exists"),
+		);
+
+		const [error] = await service.create(validInput);
+
+		expect(error).toBeInstanceOf(AlreadyExistsException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when update cannot find the provider", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(null);
+
+		const [error] = await service.update(id, validInput);
+
+		expect(error).toBeInstanceOf(NotFoundException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when update rejects an unknown lookup reference", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+
+		const [error] = await service.update(id, {
+			...validInput,
+			priceTypeId: 999,
+		});
+
+		expect(error).toBeInstanceOf(ValidationException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when the repository raced another update", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(makeProvider());
+		vi.mocked(repo.updateAggregate).mockRejectedValue(
+			new AlreadyExistsException("Provider with this name already exists"),
+		);
+
+		const [error] = await service.update(id, validInput);
+
+		expect(error).toBeInstanceOf(AlreadyExistsException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
+	});
+
+	it("does not republish when delete cannot find the provider", async () => {
+		vi.mocked(repo.getByID).mockResolvedValue(null);
+
+		const [error] = await service.delete(id);
+
+		expect(error).toBeInstanceOf(NotFoundException);
+		expect(publisher.publishInBackground).not.toHaveBeenCalled();
 	});
 });
