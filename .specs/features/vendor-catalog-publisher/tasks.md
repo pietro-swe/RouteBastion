@@ -14,7 +14,7 @@ discrimination sensor).
 **Spec**: `.specs/features/vendor-catalog-publisher/spec.md`
 **Design**: `.specs/features/vendor-catalog-publisher/design.md`
 **Context**: `.specs/features/vendor-catalog-publisher/context.md`
-**Status**: Approved
+**Status**: In Progress — all 11 tasks committed, awaiting Verifier
 
 ---
 
@@ -89,7 +89,7 @@ T5 → T6 (the decoder needs the 1-indexed enums). T7 depends on T6 (the source 
 T8 is independent of the decoder and only needs T5 to be settled, but is sequenced after T7 so the
 engine's new `Refresh` lands with a real source to feed it.
 
-### Phase 4: Broker — wiring and dispatch (Sequential)
+### Phase 4: Broker — wiring and dispatch (Sequential) — ✅ complete
 
 ```
 T8 ──→ T9 ──→ T10 ──→ T11
@@ -374,18 +374,19 @@ single pointer load
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `Start()` launches one ticker goroutine; `Stop(ctx)` returns when it has exited, bounded by ctx
+- [x] `Start()` launches one ticker goroutine; `Stop(ctx)` returns when it has exited, bounded by ctx
       (VCAT-22)
-- [ ] The interval has a code-side floor so an unset env value cannot busy-loop (VCAT-22)
-- [ ] Test: a failing refresh leaves the previous pool intact and logs (VCAT-11)
-- [ ] Test: `Stop` returns promptly and the goroutine does not leak (assert with `-race`)
-- [ ] Test: an interval below the floor is clamped, not honoured
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
-- [ ] Test count recorded
+- [x] The interval has a code-side floor so an unset env value cannot busy-loop (VCAT-22)
+- [x] Test: a failing refresh leaves the previous pool intact and logs (VCAT-11)
+- [x] Test: `Stop` returns promptly and the goroutine does not leak (assert with `-race`)
+- [x] Test: an interval below the floor is clamped, not honoured
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (Go)
 **Commit**: `feat(broker): refresh the vendor catalogue on a bounded interval`
+**Status**: ✅ Done — `0e7dde9` · 230 tests total
 
 ---
 
@@ -401,19 +402,20 @@ single pointer load
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` and `CATALOG_REFRESH_INTERVAL_S` added to
+- [x] `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` and `CATALOG_REFRESH_INTERVAL_S` added to
       `AppEnvConfig` and to `.env.example` with comments
-- [ ] `github.com/redis/go-redis/v9` added to `go.mod`
-- [ ] `NewHTTPServer` builds the `RedisSource` and the `Refresher`; `main.go` starts it and stops it
+- [x] `github.com/redis/go-redis/v9` added to `go.mod`
+- [x] `NewHTTPServer` builds the `RedisSource` and the `Refresher`; `main.go` starts it and stops it
       in `gracefulShutdown`
-- [ ] Boot without `ENABLE_FAKE_VENDOR` and an unreachable Redis is fatal; with the flag it warns and
+- [x] Boot without `ENABLE_FAKE_VENDOR` and an unreachable Redis is fatal; with the flag it warns and
       continues (VCAT-19)
-- [ ] `pkg/server/http_test.go` still passes (it constructs the server)
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] `pkg/server/http_test.go` still passes (it constructs the server)
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
 
 **Tests**: none (wiring/config layer — build gate per the matrix; behaviour is covered by T7/T9)
 **Gate**: build
 **Commit**: `feat(broker): wire the redis catalogue source and its refresh worker`
+**Status**: ✅ Done — `308796c` · build gate green
 
 ---
 
@@ -430,16 +432,17 @@ provider)
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] The skip logs the vendor id and adapter and records a span event, at the moment it happens
-- [ ] Test: when a later vendor succeeds, the skip is **still** recorded — the case the current
+- [x] The skip logs the vendor id and adapter and records a span event, at the moment it happens
+- [x] Test: when a later vendor succeeds, the skip is **still** recorded — the case the current
       `lastRefusal` local silently loses (`dispatcher.go:71-79`)
-- [ ] Test: when every vendor is unservable, the caller still receives the last cause
-- [ ] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
-- [ ] Test count recorded
+- [x] Test: when every vendor is unservable, the caller still receives the last cause
+- [x] Gate passes: `cd apps/broker && go build ./... && go test ./... -race`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (Go)
 **Commit**: `feat(broker): record the cause when a vendor has no registered adapter client`
+**Status**: ✅ Done — `e58f5f2` · 231 tests total
 
 ---
 

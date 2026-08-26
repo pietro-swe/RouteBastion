@@ -257,7 +257,7 @@ the last catalogue and the log names the failure. Start it again and updates res
 | VCAT-08 | Edge | Execute | ✅ Done (T5, T6) |
 | VCAT-09 | Edge | Execute | ✅ Done (T6) |
 | VCAT-10 | Edge | Execute | ✅ Done (T5, T6) |
-| VCAT-11 | P3 | Execute | Pending |
+| VCAT-11 | P3 | Execute | ✅ Done (T9) |
 | VCAT-12 | Edge | Execute | ✅ Done (T6) |
 | VCAT-13 | P3 | Execute | ✅ Done (T7) |
 | VCAT-14 | P2 | Execute | ✅ Done (T8) |
@@ -265,11 +265,11 @@ the last catalogue and the log names the failure. Start it again and updates res
 | VCAT-16 | Edge | Execute | ✅ Done (T3) |
 | VCAT-17 | P3 | Execute | ✅ Done (T7) |
 | VCAT-18 | Edge | Execute | ✅ Done (T7) |
-| VCAT-19 | P3 | Execute | Pending |
+| VCAT-19 | P3 | Execute | ✅ Done (T7, T10) |
 | VCAT-20 | P1 | Execute | ✅ Done (T1, T2, T6) |
-| VCAT-21 | P1 | Execute | Pending |
-| VCAT-22 | P2 | Execute | Pending |
-| VCAT-23 | Edge | Execute | Pending |
+| VCAT-21 | P1 | Execute | ✅ Done (T7, T10) |
+| VCAT-22 | P2 | Execute | ✅ Done (T9, T10) |
+| VCAT-23 | Edge | Execute | ✅ Done (T11) |
 | VCAT-24 | P1 | Execute | ✅ Done (T1, T6) |
 | VCAT-25 | P2 | Execute | ✅ Done (T8) |
 
