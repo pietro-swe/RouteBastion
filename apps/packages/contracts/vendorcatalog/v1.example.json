@@ -1,0 +1,51 @@
+{
+	"version": 1,
+	"publishedAt": "2026-08-26T14:03:11.482Z",
+	"vendors": [
+		{
+			"id": "0198f3c1-6f5e-7a10-9b22-4c1d8e2f0a77",
+			"name": "Google Maps Routes",
+			"adapter": "google-routes",
+			"connectionMethod": "PROTOCOL_BUFFERS",
+			"connectionUrl": "routes.googleapis.com:443",
+			"supportsAsync": false,
+			"supportsTextualAddress": true,
+			"maxSyncWaypoints": 25,
+			"maxAsyncWaypoints": 0,
+			"priceType": "PER_WAYPOINT",
+			"price": 0.005,
+			"sla": 99.9,
+			"securityCertificates": ["ISO_IEC_27001", "SOC2"]
+		},
+		{
+			"id": "0198f3c2-8a1b-7c40-8d55-2e9f7b3c1d04",
+			"name": "Google Cloud Fleet Routing",
+			"adapter": "google-fleet-routing",
+			"connectionMethod": "HTTP",
+			"connectionUrl": "https://cloudoptimization.googleapis.com",
+			"supportsAsync": true,
+			"supportsTextualAddress": false,
+			"maxSyncWaypoints": 250,
+			"maxAsyncWaypoints": 5000,
+			"priceType": "PER_REQUEST",
+			"price": 12.5,
+			"sla": 99.95,
+			"securityCertificates": ["FedRAMP", "ISO_IEC_27001", "PCI_DSS", "SOC2"]
+		},
+		{
+			"id": "0198f3c3-1d2e-7f88-a011-63b4c5d6e7f8",
+			"name": "Fake Route Optimizer",
+			"adapter": "fake",
+			"connectionMethod": "HTTP",
+			"connectionUrl": "http://fake-vendor:8080",
+			"supportsAsync": false,
+			"supportsTextualAddress": false,
+			"maxSyncWaypoints": 10,
+			"maxAsyncWaypoints": 0,
+			"priceType": "PER_REQUEST",
+			"price": 0,
+			"sla": 100,
+			"securityCertificates": []
+		}
+	]
+}
