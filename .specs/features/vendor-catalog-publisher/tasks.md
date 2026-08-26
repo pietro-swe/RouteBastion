@@ -71,7 +71,7 @@ Both services encode/decode against this. Nothing else can start.
 T1
 ```
 
-### Phase 2: Publisher — Admin API (Sequential)
+### Phase 2: Publisher — Admin API (Sequential) — ✅ complete
 
 ```
 T1 ──→ T2 ──→ T3 ──→ T4
@@ -147,19 +147,20 @@ whole set, never one per provider), the tables from AD-037
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `listCatalogue(): Promise<CatalogueRow[]>` joins `adapters`, `communication_methods`,
+- [x] `listCatalogue(): Promise<CatalogueRow[]>` joins `adapters`, `communication_methods`,
       `price_types`, `provider_features`, `provider_constraints`, `provider_pricing`, plus one
       grouped query for certificate keys
-- [ ] `deletedAt IS NULL` filter; ordered by `id` ascending
-- [ ] Test: a soft-deleted provider is absent from the result (VCAT-07)
-- [ ] Test: every returned lookup is the textual key, never the integer id (VCAT-20)
-- [ ] Test: a provider with zero certificates returns an empty array, not null
-- [ ] Gate passes: `cd apps/admin-api && pnpm test:e2e`
-- [ ] Test count recorded
+- [x] `deletedAt IS NULL` filter; ordered by `id` ascending
+- [x] Test: a soft-deleted provider is absent from the result (VCAT-07)
+- [x] Test: every returned lookup is the textual key, never the integer id (VCAT-20)
+- [x] Test: a provider with zero certificates returns an empty array, not null
+- [x] Gate passes: `cd apps/admin-api && pnpm test:e2e`
+- [x] Test count recorded
 
 **Tests**: integration
 **Gate**: full
 **Commit**: `feat(admin-api): read the live provider catalogue with lookup keys resolved`
+**Status**: ✅ Done — `a9b230a` · 9 integration tests
 
 ---
 
@@ -177,23 +178,24 @@ drained on shutdown.
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `publish()` holds a mutex across **both** the repository read and the `SET`, and returns the
+- [x] `publish()` holds a mutex across **both** the repository read and the `SET`, and returns the
       error as a value per `CODING-STANDARDS.md`
-- [ ] `SET` carries no TTL (VCAT-04)
-- [ ] `publishInBackground()` never rejects and never blocks; failures log at error level (VCAT-16)
-- [ ] `onApplicationBootstrap` publishes once (VCAT-01)
-- [ ] `onModuleDestroy` awaits the in-flight publish, bounded by a timeout (VCAT-16)
-- [ ] Test: two concurrent `publish()` calls serialize, and the later snapshot wins — no publish
+- [x] `SET` carries no TTL (VCAT-04)
+- [x] `publishInBackground()` never rejects and never blocks; failures log at error level (VCAT-16)
+- [x] `onApplicationBootstrap` publishes once (VCAT-01)
+- [x] `onModuleDestroy` awaits the in-flight publish, bounded by a timeout (VCAT-16)
+- [x] Test: two concurrent `publish()` calls serialize, and the later snapshot wins — no publish
       overwrites a newer one with a staler read (VCAT-15)
-- [ ] Test: a repository failure and a Redis failure are both swallowed and logged by
+- [x] Test: a repository failure and a Redis failure are both swallowed and logged by
       `publishInBackground`, and neither rejects (VCAT-16)
-- [ ] Test: `SET` is called without an expiry argument (VCAT-04)
-- [ ] Gate passes: `cd apps/admin-api && pnpm test`
-- [ ] Test count recorded
+- [x] Test: `SET` is called without an expiry argument (VCAT-04)
+- [x] Gate passes: `cd apps/admin-api && pnpm test`
+- [x] Test count recorded
 
 **Tests**: unit
 **Gate**: quick (TS)
 **Commit**: `feat(admin-api): publish the vendor catalogue to the broker cache`
+**Status**: ✅ Done — `a56f471` · 17 unit tests
 
 ---
 
@@ -210,20 +212,21 @@ already provided; `test/providers.e2e-spec.ts` bootstrap style; `test/helpers/au
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `create`, `update` and `delete` call `publishInBackground()` after success only — never on the
+- [x] `create`, `update` and `delete` call `publishInBackground()` after success only — never on the
       error branches
-- [ ] Existing `providers.service.spec.ts` passes with a no-op publisher fake (no test deleted)
-- [ ] E2E: after `POST /providers`, `vendorcatalog:v1` contains the new provider (VCAT-02)
-- [ ] E2E: after `PUT`, the changed field is reflected; after `DELETE`, the provider is gone (VCAT-02)
-- [ ] E2E: the key exists right after app bootstrap, including with zero providers — an empty
+- [x] Existing `providers.service.spec.ts` passes with a no-op publisher fake (no test deleted)
+- [x] E2E: after `POST /providers`, `vendorcatalog:v1` contains the new provider (VCAT-02)
+- [x] E2E: after `PUT`, the changed field is reflected; after `DELETE`, the provider is gone (VCAT-02)
+- [x] E2E: the key exists right after app bootstrap, including with zero providers — an empty
       `vendors` array, not an absent key (VCAT-01)
-- [ ] E2E: the key carries no TTL (`TTL` returns -1) (VCAT-04)
-- [ ] Gate passes: `cd apps/admin-api && pnpm test && pnpm test:e2e`
-- [ ] Test count recorded
+- [x] E2E: the key carries no TTL (`TTL` returns -1) (VCAT-04)
+- [x] Gate passes: `cd apps/admin-api && pnpm test && pnpm test:e2e`
+- [x] Test count recorded
 
 **Tests**: e2e
 **Gate**: full
 **Commit**: `feat(admin-api): republish the catalogue on every provider mutation`
+**Status**: ✅ Done — `644926f` · 10 unit + 6 e2e tests
 
 ---
 

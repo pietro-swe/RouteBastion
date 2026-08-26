@@ -89,7 +89,8 @@ response, but the promise is tracked so shutdown can drain it (VCAT-16).
     level. Never rejects, never blocks the caller (VCAT-16).
   - `onApplicationBootstrap(): Promise<void>` — one awaited `publish()` at startup (VCAT-01).
   - `onModuleDestroy(): Promise<void>` — awaits the in-flight publish, bounded by a timeout.
-- **Dependencies**: `VendorCatalogRepository`, `BROKER_REDIS` (ioredis), `ConfigService`
+- **Dependencies**: `VendorCatalogRepository`, `BROKER_REDIS` (ioredis). No `ConfigService`: the
+  key and the drain timeout are module constants, so injecting it would be unused surface.
 - **Reuses**: `CacheModule`'s existing client; `providerOutputSchema`'s numeric conventions.
 - **Note**: the mutex is a plain promise chain — one process, one key, no need for a lock library.
 

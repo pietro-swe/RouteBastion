@@ -247,10 +247,10 @@ the last catalogue and the log names the failure. Start it again and updates res
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| VCAT-01 | P1 | Execute | Pending |
-| VCAT-02 | P1 | Execute | Pending |
+| VCAT-01 | P1 | Execute | ✅ Done (T3, T4) |
+| VCAT-02 | P1 | Execute | ✅ Done (T4) |
 | VCAT-03 | P2 | Execute | Pending |
-| VCAT-04 | P1 | Execute | Pending |
+| VCAT-04 | P1 | Execute | ✅ Done (T1, T3, T4) |
 | VCAT-05 | P1 | Execute | ✅ Done (T1) |
 | VCAT-06 | P2 | Execute | Pending |
 | VCAT-07 | P2 | Execute | Pending |
@@ -261,8 +261,8 @@ the last catalogue and the log names the failure. Start it again and updates res
 | VCAT-12 | Edge | Execute | Pending |
 | VCAT-13 | P3 | Execute | Pending |
 | VCAT-14 | P2 | Execute | Pending |
-| VCAT-15 | P2 | Execute | Pending |
-| VCAT-16 | Edge | Execute | Pending |
+| VCAT-15 | P2 | Execute | ✅ Done (T3) |
+| VCAT-16 | Edge | Execute | ✅ Done (T3) |
 | VCAT-17 | P3 | Execute | Pending |
 | VCAT-18 | Edge | Execute | Pending |
 | VCAT-19 | P3 | Execute | Pending |
