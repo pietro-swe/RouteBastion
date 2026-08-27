@@ -1,3 +1,4 @@
+import { VendorCatalogPublisher } from "@Modules/vendor-catalog/vendor-catalog.publisher";
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
 import { NotFoundException } from "@Shared/exceptions/not-found.exception";
 import { ValidationException } from "@Shared/exceptions/validation.exception";
@@ -25,7 +26,16 @@ type LookupReferences = {
 
 @Injectable()
 export class ProvidersService {
-	constructor(private readonly repository: ProvidersRepository) {}
+	constructor(
+		private readonly repository: ProvidersRepository,
+
+		// Called on the success branch of each mutation and nowhere else
+		// (VCAT-02): an error arm changed nothing, so republishing there would
+		// be a write with no news in it. Never awaited — the response must not
+		// pay for Redis, and a failed publish must not fail a mutation the
+		// database already committed (VCAT-16).
+		private readonly publisher: VendorCatalogPublisher,
+	) {}
 
 	async listReferenceData(): Promise<ReferenceDataOutput> {
 		return this.repository.listReferenceData();
@@ -68,6 +78,8 @@ export class ProvidersService {
 
 		try {
 			const created = await this.repository.createAggregate(input);
+
+			this.publisher.publishInBackground();
 
 			return [null, toOutput(created)];
 		} catch (error) {
@@ -116,6 +128,8 @@ export class ProvidersService {
 		try {
 			const updated = await this.repository.updateAggregate(id, input);
 
+			this.publisher.publishInBackground();
+
 			return [null, toOutput(updated)];
 		} catch (error) {
 			if (error instanceof AlreadyExistsException) {
@@ -134,6 +148,8 @@ export class ProvidersService {
 		}
 
 		await this.repository.softDelete(id);
+
+		this.publisher.publishInBackground();
 
 		return [null, null];
 	}

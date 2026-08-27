@@ -6,13 +6,24 @@ type (
 	PriceType           uint8
 )
 
+// All three enumerations start at 1, never at 0. The zero value means
+// "absent or unknown" and is not a member of any of them, which is what lets
+// the catalogue decoder fail loudly instead of falling through: with an
+// iota from 0, a missing certificate list would silently grant ISO/IEC 27001
+// and a missing price type would silently rewrite the pricing model.
+//
+// The values happen to coincide with the ids the Admin API assigns to its
+// lookup rows. That is a coincidence and MUST NOT be relied on: those ids are
+// hand-written in a seed migration, not a contract. The wire carries the
+// textual key of every lookup (AD-038); match on the key, never on the id.
+
 const (
 	Http            ConnectionMethod = 1
 	ProtocolBuffers ConnectionMethod = 2
 )
 
 const (
-	ISO_IEC_27001 SecurityCertificate = iota
+	ISO_IEC_27001 SecurityCertificate = iota + 1
 	ISO_IEC_27017
 	ISO_IEC_27018
 	SOC1
@@ -26,7 +37,7 @@ const (
 )
 
 const (
-	PerRequest PriceType = iota
+	PerRequest PriceType = iota + 1
 	PerWaypoint
 )
 

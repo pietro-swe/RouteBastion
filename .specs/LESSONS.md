@@ -38,6 +38,30 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: drizzle-providers.repository.ts:list() batchAssembleAggregates (admin-api/repository-layer)
 - last seen: 2026-08-17T14:44:31Z
 
+### L-005 — When a requirement names what a log line must carry, assert the log's content in a test, not only the behaviour it accompanies
+- signal: `surviving_mutant` · recurrence: 1 feature(s) · scope: `broker,observability` · harmful: 0
+- features: vendor-catalog-publisher
+- evidence: sensor mutation 11 — decode.go:113,169 (VCAT-12) (broker,observability)
+- last seen: 2026-08-26T15:26:06Z
+
+### L-006 — When correctness depends on the order of two side effects, assert the ordering itself rather than only the end state both orders produce
+- signal: `surviving_mutant` · recurrence: 1 feature(s) · scope: `concurrency` · harmful: 0
+- features: vendor-catalog-publisher
+- evidence: sensor mutation 1 — engine.go:108-123 (VCAT-25) (concurrency)
+- last seen: 2026-08-26T15:26:06Z
+
+### L-007 — Promote an invariant asserted only in a code comment into the spec's acceptance criterion, so a test has something to anchor to
+- signal: `spec_precision_gap` · recurrence: 1 feature(s) · scope: `spec` · harmful: 0
+- features: vendor-catalog-publisher
+- evidence: VCAT-25 — ordering only in a code comment (spec)
+- last seen: 2026-08-26T15:26:06Z
+
+### L-008 — Word an acceptance criterion as the property a test can observe, not as an implementation sequence the code does not follow
+- signal: `spec_precision_gap` · recurrence: 1 feature(s) · scope: `spec` · harmful: 0
+- features: vendor-catalog-publisher
+- evidence: VCAT-02 — 'after the response has been sent' (spec)
+- last seen: 2026-08-26T15:26:06Z
+
 ## Quarantined (failed when applied — ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.

@@ -9,3 +9,5 @@ export * from "./auth.js";
 export * from "./customers.js";
 // biome-ignore lint/performance/noReExportAll: contracts package intentionally re-exports all schemas
 export * from "./providers.js";
+// biome-ignore lint/performance/noReExportAll: contracts package intentionally re-exports all schemas
+export * from "./vendor-catalog.js";

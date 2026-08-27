@@ -2,6 +2,7 @@ package optimization
 
 import (
 	"context"
+	"log"
 	"sort"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/pietro-swe/RouteBastion/apps/broker/internal/shared"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/customerrors"
 	"github.com/pietro-swe/RouteBastion/apps/broker/pkg/engine"
+	"go.opentelemetry.io/otel/attribute"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 // Dispatcher joins the two halves of the broker: the engine decides which
@@ -69,14 +72,7 @@ func (d *Dispatcher) OptimizeSync(
 
 		client, registered := d.vendors[config.Adapter]
 		if !registered {
-			// The engine selected a vendor nothing can serve. Silently
-			// skipping would hide a misconfigured pool, so it is only
-			// tolerated while another ranked vendor remains.
-			lastRefusal = customerrors.NewApplicationError(
-				customerrors.ErrCodeInvalidData,
-				"vendor "+config.ID+" has no registered client for adapter "+config.Adapter,
-				nil,
-			)
+			lastRefusal = recordUnservableVendor(ctx, config)
 			continue
 		}
 
@@ -115,6 +111,40 @@ func (d *Dispatcher) OptimizeSync(
 	return shared.RouteOutput{}, customerrors.NewDomainError(
 		customerrors.ErrCodeNotFound,
 		"no vendor was able to serve this operation",
+		nil,
+	)
+}
+
+// recordUnservableVendor reports a vendor the engine ranked but nothing can
+// dispatch, at the moment it is skipped, and returns the cause for the
+// caller.
+//
+// Recording it here rather than only at the end is the whole point: the
+// returned cause survives only while every later vendor also fails, so a
+// pool carrying a provider registered against an adapter this broker has no
+// client for would stay invisible for as long as anything else can serve the
+// request — which is precisely when nobody is looking.
+//
+// The event goes on the ambient span rather than on one of the dispatcher's
+// own: the observability belongs to the caller's trace, and a decorator is
+// what carries it (AD-020). With no active span, AddEvent is a no-op.
+func recordUnservableVendor(ctx context.Context, config *engine.VendorConfig) error {
+	log.Printf(
+		"[Broker] vendor %s was skipped at dispatch: no client is registered for adapter %s",
+		config.ID, config.Adapter,
+	)
+
+	oteltrace.SpanFromContext(ctx).AddEvent(
+		"dispatch.vendor_unservable",
+		oteltrace.WithAttributes(
+			attribute.String("vendor.id", config.ID),
+			attribute.String("vendor.adapter", config.Adapter),
+		),
+	)
+
+	return customerrors.NewApplicationError(
+		customerrors.ErrCodeInvalidData,
+		"vendor "+config.ID+" has no registered client for adapter "+config.Adapter,
 		nil,
 	)
 }
