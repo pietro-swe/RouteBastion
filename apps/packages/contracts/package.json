@@ -19,15 +19,14 @@
 		"build": "tsc -p tsconfig.build.json",
 		"dev": "tsc -p tsconfig.build.json --watch",
 		"test": "vitest run",
-		"type-check": "node ./node_modules/typescript-7/bin/tsc -p tsconfig.build.json --noEmit"
+		"type-check": "tsc -p tsconfig.build.json --noEmit"
 	},
 	"dependencies": {
 		"zod": "^4.5.4"
 	},
 	"devDependencies": {
 		"@types/node": "^26.1.1",
-		"typescript": "^6.0.3",
-		"typescript-7": "npm:typescript@^7.0.0",
+		"typescript": "^7.0.2",
 		"vitest": "^4.1.4"
 	}
 }
