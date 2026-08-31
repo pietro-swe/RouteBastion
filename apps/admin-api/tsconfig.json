@@ -13,7 +13,6 @@
 		"target": "ES2023",
 		"sourceMap": true,
 		"outDir": "./dist",
-		"baseUrl": "./",
 		"ignoreDeprecations": "6.0",
 		"incremental": true,
 		"skipLibCheck": true,
@@ -24,28 +23,14 @@
 		"strictBindCallApply": false,
 		"noFallthroughCasesInSwitch": false,
 		"strictPropertyInitialization": false,
-		"types": [
-			"vitest/globals"
-		],
+		"types": ["vitest/globals"],
 		"paths": {
-			"@Types/*": [
-				"./src/@types/*"
-			],
-			"@Shared/*": [
-				"./src/shared/*"
-			],
-			"@Modules/*": [
-				"./src/modules/*"
-			],
-			"@Infra/*": [
-				"./src/infra/*"
-			],
-			"@DB/*": [
-				"./src/infra/database/*"
-			],
-			"@HTTP/*": [
-				"./src/infra/http/*"
-			]
+			"@Types/*": ["./src/@types/*"],
+			"@Shared/*": ["./src/shared/*"],
+			"@Modules/*": ["./src/modules/*"],
+			"@Infra/*": ["./src/infra/*"],
+			"@DB/*": ["./src/infra/database/*"],
+			"@HTTP/*": ["./src/infra/http/*"]
 		}
 	}
 }
