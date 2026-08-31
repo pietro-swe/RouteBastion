@@ -8,6 +8,7 @@
 - [Arquitetura](#arquitetura)
 - [Tecnologias](#tecnologias)
 - [Primeiros Passos](#primeiros-passos)
+- [Lint e Formatação](#lint-e-formatação)
 
 # Visão Geral
 
@@ -55,3 +56,48 @@ O RouteBastion foi projetado como uma camada intermediária que unifica múltipl
 Esta pasta contém a aplicação Broker, responsável pela lógica de corretagem de APIs de VRP.
 
 Mais detalhes da arquitetura podem ser encontrados em [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
+
+# Lint e Formatação
+
+O linter é o [golangci-lint](https://golangci-lint.run) v2, configurado em
+[`.golangci.yml`](./.golangci.yml). O binário vem do `mise.toml` da raiz do
+monorepo, junto com o Go:
+
+```sh
+mise install
+```
+
+O mesmo pin alimenta o CI — o job `Broker (Go)` lê a versão do `mise.toml` pelo
+composite action `setup-go-env` —, então a versão que reprova um PR é a mesma
+que roda na máquina.
+
+Da pasta `apps/broker`:
+
+```sh
+golangci-lint run ./...   # lint
+golangci-lint fmt         # aplica gofmt + gofumpt
+golangci-lint fmt --diff  # só mostra o que mudaria
+```
+
+## No editor
+
+`.vscode/settings.json` (na raiz do monorepo e aqui) aponta a extensão
+[golang.go](https://marketplace.visualstudio.com/items?itemName=golang.Go) para
+o linter com `go.lintTool`. Ela detecta o binário v2 sozinha e monta as próprias
+flags de saída, então `go.lintFlags` fica vazio. O lint roda a cada save, no
+pacote do arquivo aberto.
+
+A formatação no save sai do gofumpt embutido no gopls
+(`gopls.formatting.gofumpt`), casando com os formatters do `.golangci.yml` sem
+precisar de um binário `gofumpt` separado.
+
+## No pre-commit
+
+[`.lintstagedrc.yaml`](./.lintstagedrc.yaml) roda `golangci-lint fmt` e
+`golangci-lint run` nos arquivos `.go` staged. O lint-staged executa esse grupo
+com o cwd em `apps/broker` — é para isso que o config fica aqui e não na raiz —
+e re-adiciona ao index o que o `fmt` reescreveu. Um achado do `run` aborta o
+commit e reverte a árvore ao estado anterior.
+
+O hook depende do `golangci-lint` no PATH, do mesmo jeito que já depende do
+`pnpm`. Commitando de um shell com o mise ativo, isso já está resolvido.
