@@ -10,6 +10,10 @@
 	"compilerOptions": {
 		"strict": true,
 		"module": "preserve",
+		// vitest.config.ts imports ./vite.config.ts by its real extension: Vite 8's
+		// native config loader is the future default and cannot resolve the
+		// extensionless specifier.
+		"allowImportingTsExtensions": true,
 		"moduleResolution": "bundler",
 		"types": ["node"],
 		"noEmit": true,
