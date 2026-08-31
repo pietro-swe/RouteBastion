@@ -84,10 +84,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go-env
+        id: go-env
 
+      # The version comes from mise.toml, so the linter that gates a PR is the
+      # same build a developer runs locally.
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.2
+          version: v${{ steps.go-env.outputs.golangci-lint }}
           working-directory: apps/broker
 
       - name: Build

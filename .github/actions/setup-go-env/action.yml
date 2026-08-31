@@ -1,13 +1,24 @@
 name: Set up the Go toolchain
 description: Installs the pinned Go and restores the build and module caches.
 
+outputs:
+  golangci-lint:
+    description: The golangci-lint version pinned in mise.toml, without the leading v.
+    value: ${{ steps.tools.outputs.golangci_lint }}
+
 runs:
   using: composite
   steps:
-    - name: Resolve the pinned Go version
+    # mise.toml is the single source of truth for both versions, so a local
+    # `mise install` and the CI can never drift apart.
+    - name: Resolve the pinned tool versions
       id: tools
       shell: bash
-      run: sed -n 's/^go = "\(.*\)"/go=\1/p' mise.toml >> "$GITHUB_OUTPUT"
+      run: |
+        sed -n \
+          -e 's/^go = "\(.*\)"/go=\1/p' \
+          -e 's/^golangci-lint = "\(.*\)"/golangci_lint=\1/p' \
+          mise.toml >> "$GITHUB_OUTPUT"
 
     # setup-go caches ~/go/pkg/mod and ~/.cache/go-build on its own, keyed on
     # the go.sum named below.
