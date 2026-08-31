@@ -190,7 +190,7 @@ func (e *Engine) SelectMostSuitableVendor(
 	ctx context.Context,
 	input SelectVendorInput,
 ) (*VendorConfig, *SelectionTrace, error) {
-	ctx, span := e.tracer.Start(ctx, "engine.SelectMostSuitableVendor")
+	_, span := e.tracer.Start(ctx, "engine.SelectMostSuitableVendor")
 	defer span.End()
 
 	trace := &SelectionTrace{Weights: input.Weights}

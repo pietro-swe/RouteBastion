@@ -11,7 +11,8 @@
 		"includes": [
 			"apps/admin-api/**/*",
 			"apps/admin-ui/**/*",
-			"apps/packages/contracts/**/*"
+			"apps/packages/contracts/**/*",
+			"!apps/admin-api/drizzle/**"
 		]
 	},
 	"formatter": {

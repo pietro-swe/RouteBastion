@@ -74,7 +74,6 @@ func (e EWMA) HasSample() bool { return e.initialized }
 // pointers to them, so never write through one — replace the whole value
 // on refresh instead.
 type VendorConfig struct {
-	ID   string
 	Name string
 
 	// Adapter names the integration that serves this vendor, matching
@@ -83,21 +82,17 @@ type VendorConfig struct {
 	// while the adapter identifies the code that talks to it.
 	Adapter string
 
-	ConnectionMethod ConnectionMethod
-	ConnectionURL    string
-
-	SupportsAsync          bool
+	ConnectionURL          string
+	ID                     string
+	SecurityCertificates   []SecurityCertificate
+	Price                  float64
+	SLA                    float64
+	MaxSyncWaypoints       int64
+	MaxAsyncWaypoints      int64
 	SupportsTextualAddress bool
-
-	MaxSyncWaypoints  int64
-	MaxAsyncWaypoints int64
-
-	PriceType PriceType
-	Price     float64
-
-	SLA float64
-
-	SecurityCertificates []SecurityCertificate
+	PriceType              PriceType
+	SupportsAsync          bool
+	ConnectionMethod       ConnectionMethod
 }
 
 // HasCertificate reports whether the vendor holds the given certificate.

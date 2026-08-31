@@ -1,0 +1,42 @@
+name: Set up the Node workspace
+description: >-
+  Installs the pinned Node and pnpm, restores the pnpm store, and installs only
+  the slice of the workspace a job actually needs.
+
+inputs:
+  filter:
+    description: >-
+      pnpm filter arguments naming the packages to install, e.g.
+      "--filter admin-ui...". The trailing "..." pulls in workspace
+      dependencies, so each job installs its own subtree and nothing else -
+      the admin-ui job never compiles argon2 or downloads testcontainers.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # mise.toml is the single source of truth for toolchain versions in this
+    # repo, and actions/setup-node cannot read it.
+    - name: Resolve the pinned Node version
+      id: tools
+      shell: bash
+      run: sed -n 's/^node = "\(.*\)"/node=\1/p' mise.toml >> "$GITHUB_OUTPUT"
+
+    # Reads the version from the root package.json's packageManager field.
+    - uses: pnpm/action-setup@v6
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ steps.tools.outputs.node }}
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile ${{ inputs.filter }}
+
+    # admin-api and admin-ui import @route-bastion/contracts through its dist/,
+    # which is gitignored, so it has to be built before anything type-checks or
+    # bundles against it.
+    - name: Build @route-bastion/contracts
+      shell: bash
+      run: pnpm --filter @route-bastion/contracts build

@@ -9,6 +9,7 @@
 	},
 	"private": true,
 	"license": "MIT",
+	"packageManager": "pnpm@10.33.2",
 	"workspaces": [
 		"apps/*",
 		"apps/packages/*"

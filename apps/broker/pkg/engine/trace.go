@@ -14,9 +14,9 @@ const (
 // FilterStep records what one narrowing pass did to the candidate set.
 type FilterStep struct {
 	Filter     FilterName
+	Eliminated []string
 	Before     int
 	After      int
-	Eliminated []string // vendor IDs, in the order they were considered
 }
 
 // CandidateScore is one vendor's scorecard for one selection. It carries
@@ -44,11 +44,11 @@ type CandidateScore struct {
 // It is returned even when selection FAILS — a request that ends with no
 // vendor at all is precisely when the funnel needs explaining.
 type SelectionTrace struct {
-	PoolSize int
-	Weights  Weights
+	WinnerID string
 	Filters  []FilterStep
 	Scores   []CandidateScore
-	WinnerID string
+	Weights  Weights
+	PoolSize int
 }
 
 // recordFilter appends one narrowing pass to the funnel. A pass that

@@ -5,7 +5,13 @@
 		// the SWC builder emits relative to nest-cli.json's sourceRoot. Leaving
 		// this implicit put .proto and rotate.lua under dist/src/ while the JS
 		// went to dist/, and the runtime found neither.
-		"rootDir": "./src"
+		"rootDir": "./src",
+
+		// The SWC builder resolves the `paths` aliases through jsc.baseUrl, which
+		// it derives from this option - without it the build aborts. It lives
+		// here rather than in tsconfig.json because TypeScript 7 removed
+		// `baseUrl` outright, and tsconfig.json is what `type-check` runs on.
+		"baseUrl": "./"
 	},
 	"exclude": [
 		"node_modules",

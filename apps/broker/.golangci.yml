@@ -1,0 +1,47 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # "standard" is errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+  settings:
+    staticcheck:
+      # golangci-lint's default set, minus one check. The ST* entries are the
+      # defaults verbatim: naming and package-comment rules whose fixes would
+      # churn the exported API for style alone.
+      checks:
+        - all
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        # QF1008 wants embedded fields dropped from selectors, turning
+        # `req.RouteRequestInput = req.RouteRequestInput.Normalized()` into
+        # `req.RouteRequestInput = req.Normalized()`. That reads worse, and it
+        # is a style preference rather than a defect.
+        - -QF1008
+    govet:
+      enable:
+        # Flags structs whose field order wastes memory to padding.
+        - fieldalignment
+  exclusions:
+    rules:
+      # Test fixtures are allocated once and thrown away, so packing their
+      # fields buys nothing, and an unchecked Close() in a test is not a bug.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - govet
+
+formatters:
+  enable:
+    - gofmt
+    - gofumpt

@@ -32,9 +32,9 @@ func (w Weights) Validate() error {
 // SelectVendorInput carries every per-request criterion the engine needs.
 // Nothing here is engine state — it is scoped to a single selection.
 type SelectVendorInput struct {
-	WaypointsCount         int64
-	RequiresTextualAddress bool
 	RequiredCertificates   []SecurityCertificate
-	MinimumSLA             float64
 	Weights                Weights
+	WaypointsCount         int64
+	MinimumSLA             float64
+	RequiresTextualAddress bool
 }

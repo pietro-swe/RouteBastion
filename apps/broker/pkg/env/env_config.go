@@ -4,6 +4,11 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Fields are grouped by the subsystem they configure, not by width. This one
+// struct is built once at startup and lives for the whole process, so packing
+// it would trade that grouping for 24 bytes that are never allocated twice.
+//
+//nolint:govet // fieldalignment: see above.
 type AppEnvConfig struct {
 	ServerPort string `mapstructure:"SERVER_PORT"`
 

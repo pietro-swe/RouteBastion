@@ -33,13 +33,12 @@ import (
 )
 
 type Server struct {
-	Port int
-
 	Trace      trace.Tracer
 	DB         db.DBProvider
 	Validator  auth.KeyValidator
 	Usage      auth.UsageRecorder
 	Dispatcher *optimization.Dispatcher
+	Port       int
 }
 
 func NewHTTPServer(

@@ -21,12 +21,10 @@ type WeightsPayload struct {
 // provider's: how to weigh the decision and which hard constraints the
 // caller requires.
 type OptimizeSyncRequest struct {
-	shared.RouteRequestInput
-
 	Weights *WeightsPayload `json:"weights"`
-
-	RequiresTextualAddress bool    `json:"requiresTextualAddress"`
+	shared.RouteRequestInput
 	MinimumSLA             float64 `json:"minimumSLA"`
+	RequiresTextualAddress bool    `json:"requiresTextualAddress"`
 }
 
 func (r OptimizeSyncRequest) weights(defaults engine.Weights) engine.Weights {
