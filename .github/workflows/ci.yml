@@ -115,8 +115,11 @@ jobs:
       - name: Lint
         run: buf lint
 
+      # Scoped the same way buf.yaml scopes lint: grpc/health/v1 is vendored
+      # byte-for-byte from grpc/grpc-proto and predates buf's formatting, so
+      # reformatting it would break the interoperability it exists for.
       - name: Check formatting
-        run: buf format --diff --exit-code
+        run: buf format --diff --exit-code --path routebastion
 
       # The broker and admin-api are separate deployables that speak these
       # contracts, so one can be rolled out before the other.
@@ -174,6 +177,18 @@ jobs:
       # schema files only - no database needed.
       - name: Check for uncommitted migrations
         working-directory: apps/admin-api
+        # `generate` only diffs the schema files against drizzle/meta, so it
+        # never opens a connection. It does import drizzle.config.ts, which
+        # validates the whole env schema at load, hence the placeholders - the
+        # seven variables below are the ones with no default.
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          REDIS_HOST: 127.0.0.1
+          REDIS_PASSWORD: ""
+          BROKER_REDIS_HOST: 127.0.0.1
+          JWT_ACCESS_SECRET: ci-access-secret
+          JWT_REFRESH_SECRET: ci-refresh-secret
+          RESEND_API_KEY: ci-resend-key
         run: |
           pnpm exec drizzle-kit generate
           git diff --exit-code -- drizzle
