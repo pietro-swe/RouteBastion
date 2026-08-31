@@ -1,4 +1,5 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
+import { SchemaResponse } from "@Shared/http/decorators/schema-response";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	Body,
@@ -22,7 +23,6 @@ import {
 	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
-import { ZodResponse } from "nestjs-zod";
 import { AdminsService } from "./admins.service";
 import { CreateAdminInput } from "./inputs/create";
 import { ListAdminsQuery } from "./inputs/list-query";
@@ -36,16 +36,18 @@ export class AdminsController {
 	constructor(private readonly service: AdminsService) {}
 
 	@Post()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.CREATED,
-		type: AdminOutput,
+		schema: AdminOutput,
 		description: "Successfully created a new admin",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "An admin with the provided email already exists",
 	})
-	async create(@Body() input: CreateAdminInput): Promise<AdminOutput> {
+	async create(
+		@Body({ schema: CreateAdminInput }) input: CreateAdminInput,
+	): Promise<AdminOutput> {
 		const [error, output] = await this.service.create(input);
 
 		if (error) {
@@ -56,32 +58,34 @@ export class AdminsController {
 	}
 
 	@Get()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ListAdminsOutput,
+		schema: ListAdminsOutput,
 		description: "Paginated list of admins",
 	})
-	list(@Query() query: ListAdminsQuery): Promise<ListAdminsOutput> {
+	list(
+		@Query({ schema: ListAdminsQuery }) query: ListAdminsQuery,
+	): Promise<ListAdminsOutput> {
 		return this.service.list(query);
 	}
 
 	@Put(":id")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: AdminOutput,
+		schema: AdminOutput,
 		description: "Successfully updated the admin",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No admin found with the provided ID",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "An admin with the provided email already exists",
 	})
 	async update(
 		@Param("id", ParseUUIDPipe) id: string,
-		@Body() input: UpdateAdminInput,
+		@Body({ schema: UpdateAdminInput }) input: UpdateAdminInput,
 	): Promise<AdminOutput> {
 		const [error, output] = await this.service.update(id, input);
 
@@ -97,13 +101,13 @@ export class AdminsController {
 	}
 
 	@Patch(":id/block")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: AdminOutput,
+		schema: AdminOutput,
 		description: "Successfully blocked the admin",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No admin found with the provided ID",
 	})
 	async block(@Param("id", ParseUUIDPipe) id: string): Promise<AdminOutput> {
@@ -117,13 +121,13 @@ export class AdminsController {
 	}
 
 	@Patch(":id/unblock")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: AdminOutput,
+		schema: AdminOutput,
 		description: "Successfully unblocked the admin",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No admin found with the provided ID",
 	})
 	async unblock(@Param("id", ParseUUIDPipe) id: string): Promise<AdminOutput> {
@@ -140,7 +144,7 @@ export class AdminsController {
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Successfully deleted the admin" })
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No admin found with the provided ID",
 	})
 	async delete(@Param("id", ParseUUIDPipe) id: string): Promise<void> {

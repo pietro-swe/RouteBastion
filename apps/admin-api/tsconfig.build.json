@@ -1,4 +1,21 @@
 {
-  "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		// @nestjs/cli 12 aligns asset copying with the compiler's rootDir, while
+		// the SWC builder emits relative to nest-cli.json's sourceRoot. Leaving
+		// this implicit put .proto and rotate.lua under dist/src/ while the JS
+		// went to dist/, and the runtime found neither.
+		"rootDir": "./src"
+	},
+	"exclude": [
+		"node_modules",
+		"test",
+		"dist",
+		"**/*spec.ts",
+		// These sit at the app root, so compiling them would push rootDir back up
+		// to the project root. They are tooling config, not application code.
+		"drizzle.config.ts",
+		"vitest.config.ts",
+		"vitest.e2e.config.ts"
+	]
 }

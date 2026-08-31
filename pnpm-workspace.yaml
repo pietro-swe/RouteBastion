@@ -16,3 +16,14 @@ allowBuilds:
   # compile natively - the dev image installs build-base and python3 for them.
   ssh2: true
   cpu-features: true
+
+# @nestjs/throttler and its Redis storage adapter still cap their peer range at
+# Nest 11 - neither has published a v12 release yet. Both only require the
+# public "@nestjs/common" and "@nestjs/core" entrypoints (no deep imports, no
+# internals), so the override is safe. Drop these once upstream ships v12.
+peerDependencyRules:
+  allowedVersions:
+    "@nestjs/throttler>@nestjs/common": "12"
+    "@nestjs/throttler>@nestjs/core": "12"
+    "@nest-lab/throttler-storage-redis>@nestjs/common": "12"
+    "@nest-lab/throttler-storage-redis>@nestjs/core": "12"

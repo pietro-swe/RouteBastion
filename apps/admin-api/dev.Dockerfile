@@ -1,4 +1,7 @@
-FROM node:24-alpine
+# Nest 12 packages are ESM-only; a CommonJS app reaches them through
+# require(esm), unflagged from Node 20.19/22.12 on. Pinned to 26 to match
+# mise.toml, which is what the repo develops against.
+FROM node:26-alpine
 
 WORKDIR /app
 

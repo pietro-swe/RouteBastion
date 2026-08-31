@@ -1,4 +1,5 @@
 import { loginInputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 
-export class LoginInput extends createZodDto(loginInputSchema) {}
+export const LoginInput = z.compile(loginInputSchema);
+export type LoginInput = z.infer<typeof loginInputSchema>;

@@ -1,8 +1,8 @@
-import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 
 export const resendInviteInputSchema = z.object({
 	adminId: z.uuid(),
 });
 
-export class ResendInviteInput extends createZodDto(resendInviteInputSchema) {}
+export const ResendInviteInput = z.compile(resendInviteInputSchema);
+export type ResendInviteInput = z.infer<typeof resendInviteInputSchema>;

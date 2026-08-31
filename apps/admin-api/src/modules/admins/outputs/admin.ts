@@ -1,4 +1,5 @@
 import { adminOutputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 
-export class AdminOutput extends createZodDto(adminOutputSchema) {}
+export const AdminOutput = z.compile(adminOutputSchema);
+export type AdminOutput = z.infer<typeof adminOutputSchema>;

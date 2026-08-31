@@ -1,4 +1,5 @@
 import { confirmResetInputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 
-export class ConfirmResetInput extends createZodDto(confirmResetInputSchema) {}
+export const ConfirmResetInput = z.compile(confirmResetInputSchema);
+export type ConfirmResetInput = z.infer<typeof confirmResetInputSchema>;

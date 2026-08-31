@@ -10,10 +10,10 @@ Os dados gerenciados pela Admin API incluem:
 Além disso, essa API também fornece relatórios relacionados a dados históricos de otimizações previamente realizadas através do RouteBastion.
 
 ## Tech Stack
-- Node.js v25.9
+- Node.js v26.5
 - TypeScript
-- NestJS (Fastify) + Drizzle ORM
-- Zod
+- NestJS 12 (Fastify) + Drizzle ORM
+- Zod 4 (schemas compilados com `z.compile`), validados pelo Standard Schema nativo do Nest
 - Vitest + SuperTest + TestContainers
 
 ## Estrutura de Pastas

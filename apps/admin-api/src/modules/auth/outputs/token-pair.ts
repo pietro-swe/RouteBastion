@@ -1,4 +1,5 @@
 import { tokenPairSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 
-export class TokenPairOutput extends createZodDto(tokenPairSchema) {}
+export const TokenPairOutput = z.compile(tokenPairSchema);
+export type TokenPairOutput = z.infer<typeof tokenPairSchema>;

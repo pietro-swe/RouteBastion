@@ -1,6 +1,5 @@
 import { updateCustomerInputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 
-export class UpdateCustomerInput extends createZodDto(
-	updateCustomerInputSchema,
-) {}
+export const UpdateCustomerInput = z.compile(updateCustomerInputSchema);
+export type UpdateCustomerInput = z.infer<typeof updateCustomerInputSchema>;
