@@ -1,0 +1,14 @@
+# lint-staged discovers every tracked .lintstagedrc* in the repo and runs each
+# group from the directory of the config that matched. That is the whole reason
+# this file lives here rather than as an `apps/broker/**/*.go` entry in the root
+# config: golangci-lint has to run from inside the module to find go.mod and
+# .golangci.yml, and the root config would leave the cwd at the repo root.
+#
+# Both subcommands take file paths and lint the packages that contain them, so
+# a commit only pays for what it touched. `fmt` rewrites in place and
+# lint-staged re-stages what it changed.
+#
+# YAML rather than the root's JSON only so this can be written down.
+"*.go":
+  - golangci-lint fmt
+  - golangci-lint run

@@ -13,5 +13,18 @@
 	},
 	"[vue]": {
 		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[go]": {
+		"editor.defaultFormatter": "golang.go"
+	},
+	// The extension detects the v2 binary through `go version -m` and supplies
+	// its own output flags, so go.lintFlags stays empty. go.lintOnSave is left
+	// at its "package" default on purpose: "workspace" would run ./... from
+	// this folder, which is not a Go module.
+	"go.lintTool": "golangci-lint",
+	// gopls embeds gofumpt, so format-on-save matches the formatters the
+	// broker's .golangci.yml enables without a separate binary.
+	"gopls": {
+		"formatting.gofumpt": true
 	}
 }

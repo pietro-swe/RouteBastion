@@ -4,5 +4,12 @@
   },
   "[go]": {
     "editor.defaultFormatter": "golang.go"
+  },
+  // Mirrors the monorepo root's settings so opening this directory as its own
+  // folder behaves the same. See the root .vscode/settings.json for why
+  // go.lintFlags and go.lintOnSave are deliberately left unset.
+  "go.lintTool": "golangci-lint",
+  "gopls": {
+    "formatting.gofumpt": true
   }
 }
