@@ -24,9 +24,10 @@
 		"@primevue/forms": "^4.5.5",
 		"@route-bastion/contracts": "workspace:*",
 		"@tailwindcss/vite": "^4.3.3",
+		"@vue/devtools-api": "^8.2.1",
 		"@vueuse/core": "^14.4.0",
 		"ky": "^2.1.0",
-		"pinia": "^3.0.4",
+		"pinia": "^4.0.3",
 		"primeicons": "^7.0.0",
 		"primevue": "^4.5.5",
 		"tailwindcss": "^4.3.3",
@@ -36,13 +37,13 @@
 	},
 	"devDependencies": {
 		"@tsconfig/node26": "^26.0.1",
-		"@types/jsdom": "^28.0.3",
+		"@types/jsdom": "^30.0.0",
 		"@types/node": "^26.4.0",
 		"@vitejs/plugin-vue": "^6.0.8",
 		"@vue/test-utils": "^2.5.0",
 		"@vue/tsconfig": "^0.9.1",
 		"jiti": "^2.7.0",
-		"jsdom": "^29.1.1",
+		"jsdom": "^30.0.1",
 		"npm-run-all2": "^9.0.3",
 		"typescript": "~6.0.3",
 		"vite": "^8.2.2",
@@ -51,6 +52,6 @@
 		"vue-tsc": "^3.3.11"
 	},
 	"engines": {
-		"node": "^20.19.0 || >=22.12.0"
+		"node": "^22.22.2 || ^24.15.0 || >=26.0.0"
 	}
 }
