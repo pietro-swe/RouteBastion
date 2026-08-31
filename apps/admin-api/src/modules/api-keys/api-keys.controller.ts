@@ -1,3 +1,4 @@
+import { SchemaResponse } from "@Shared/http/decorators/schema-response";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	Body,
@@ -18,7 +19,6 @@ import {
 	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
-import { ZodResponse } from "nestjs-zod";
 import { ApiKeysService } from "./api-keys.service";
 import { CreateApiKeyInput } from "./inputs/create";
 import { ListApiKeysQuery } from "./inputs/list-query";
@@ -33,18 +33,18 @@ export class ApiKeysController {
 	constructor(private readonly service: ApiKeysService) {}
 
 	@Post()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.CREATED,
-		type: CreatedApiKeyOutput,
+		schema: CreatedApiKeyOutput,
 		description: "Created an API key; the plaintext secret is returned once",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No customer found with the provided ID",
 	})
 	async create(
 		@Param("customerId", ParseUUIDPipe) customerId: string,
-		@Body() input: CreateApiKeyInput,
+		@Body({ schema: CreateApiKeyInput }) input: CreateApiKeyInput,
 	): Promise<CreatedApiKeyOutput> {
 		const [error, output] = await this.service.create(customerId, input);
 
@@ -56,18 +56,18 @@ export class ApiKeysController {
 	}
 
 	@Get()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ListApiKeysOutput,
+		schema: ListApiKeysOutput,
 		description: "Paginated list of the customer's API keys",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No customer found with the provided ID",
 	})
 	async list(
 		@Param("customerId", ParseUUIDPipe) customerId: string,
-		@Query() query: ListApiKeysQuery,
+		@Query({ schema: ListApiKeysQuery }) query: ListApiKeysQuery,
 	): Promise<ListApiKeysOutput> {
 		const [error, output] = await this.service.list(customerId, query);
 
@@ -79,19 +79,19 @@ export class ApiKeysController {
 	}
 
 	@Put(":id")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ApiKeyOutput,
+		schema: ApiKeyOutput,
 		description: "Renamed the API key",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No customer or API key found with the provided IDs",
 	})
 	async update(
 		@Param("customerId", ParseUUIDPipe) customerId: string,
 		@Param("id", ParseUUIDPipe) id: string,
-		@Body() input: UpdateApiKeyInput,
+		@Body({ schema: UpdateApiKeyInput }) input: UpdateApiKeyInput,
 	): Promise<ApiKeyOutput> {
 		const [error, output] = await this.service.update(customerId, id, input);
 
@@ -106,7 +106,7 @@ export class ApiKeysController {
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Revoked the API key" })
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No active API key found with the provided IDs",
 	})
 	async revoke(

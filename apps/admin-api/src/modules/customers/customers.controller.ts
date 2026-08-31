@@ -1,4 +1,5 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
+import { SchemaResponse } from "@Shared/http/decorators/schema-response";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	Body,
@@ -21,7 +22,6 @@ import {
 	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
-import { ZodResponse } from "nestjs-zod";
 import { CustomersService } from "./customers.service";
 import { CreateCustomerInput } from "./inputs/create";
 import { ListCustomersQuery } from "./inputs/list-query";
@@ -35,17 +35,19 @@ export class CustomersController {
 	constructor(private readonly service: CustomersService) {}
 
 	@Post()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.CREATED,
-		type: CustomerOutput,
+		schema: CustomerOutput,
 		description: "Successfully created a new customer",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description:
 			"A customer with the provided business identifier already exists",
 	})
-	async create(@Body() input: CreateCustomerInput): Promise<CustomerOutput> {
+	async create(
+		@Body({ schema: CreateCustomerInput }) input: CreateCustomerInput,
+	): Promise<CustomerOutput> {
 		const [error, output] = await this.service.create(input);
 
 		if (error) {
@@ -56,33 +58,35 @@ export class CustomersController {
 	}
 
 	@Get()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ListCustomersOutput,
+		schema: ListCustomersOutput,
 		description: "Paginated list of customers",
 	})
-	async list(@Query() query: ListCustomersQuery): Promise<ListCustomersOutput> {
+	async list(
+		@Query({ schema: ListCustomersQuery }) query: ListCustomersQuery,
+	): Promise<ListCustomersOutput> {
 		return this.service.list(query);
 	}
 
 	@Put(":id")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: CustomerOutput,
+		schema: CustomerOutput,
 		description: "Successfully updated the customer",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No customer found with the provided ID",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description:
 			"A customer with the provided business identifier already exists",
 	})
 	async update(
 		@Param("id", ParseUUIDPipe) id: string,
-		@Body() input: UpdateCustomerInput,
+		@Body({ schema: UpdateCustomerInput }) input: UpdateCustomerInput,
 	): Promise<CustomerOutput> {
 		const [error, output] = await this.service.update(id, input);
 
@@ -101,7 +105,7 @@ export class CustomersController {
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Successfully deleted the customer" })
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No customer found with the provided ID",
 	})
 	async delete(@Param("id", ParseUUIDPipe) id: string): Promise<void> {

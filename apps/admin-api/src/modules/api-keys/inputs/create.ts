@@ -1,4 +1,5 @@
 import { createApiKeyInputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class CreateApiKeyInput extends createZodDto(createApiKeyInputSchema) {}
+export const CreateApiKeyInput = createApiKeyInputSchema;
+export type CreateApiKeyInput = z.infer<typeof createApiKeyInputSchema>;

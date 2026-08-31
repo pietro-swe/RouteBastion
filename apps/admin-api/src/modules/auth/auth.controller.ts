@@ -1,4 +1,5 @@
 import { env } from "@Modules/config/env";
+import { SchemaResponse } from "@Shared/http/decorators/schema-response";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	BadRequestException,
@@ -19,7 +20,6 @@ import {
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { seconds, Throttle } from "@nestjs/throttler";
-import { ZodResponse } from "nestjs-zod";
 import { AuthService } from "./auth.service";
 import {
 	type AuthenticatedAdmin,
@@ -51,14 +51,16 @@ export class AuthController {
 		},
 	})
 	@HttpCode(HttpStatus.OK)
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: TokenPairOutput,
+		schema: TokenPairOutput,
 		description: "Issued access and refresh tokens",
 	})
-	@ApiUnauthorizedResponse({ type: ErrorOutput.Output })
-	@ApiForbiddenResponse({ type: ErrorOutput.Output })
-	async login(@Body() input: LoginInput): Promise<TokenPairOutput> {
+	@ApiUnauthorizedResponse({ standardSchema: ErrorOutput })
+	@ApiForbiddenResponse({ standardSchema: ErrorOutput })
+	async login(
+		@Body({ schema: LoginInput }) input: LoginInput,
+	): Promise<TokenPairOutput> {
 		const [error, tokens] = await this.service.login(input);
 
 		if (error) {
@@ -71,13 +73,15 @@ export class AuthController {
 	@Post("refresh")
 	@Public()
 	@HttpCode(HttpStatus.OK)
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: TokenPairOutput,
+		schema: TokenPairOutput,
 		description: "Rotated access and refresh tokens",
 	})
-	@ApiUnauthorizedResponse({ type: ErrorOutput.Output })
-	async refresh(@Body() input: RefreshTokenInput): Promise<TokenPairOutput> {
+	@ApiUnauthorizedResponse({ standardSchema: ErrorOutput })
+	async refresh(
+		@Body({ schema: RefreshTokenInput }) input: RefreshTokenInput,
+	): Promise<TokenPairOutput> {
 		const [error, tokens] = await this.service.refresh(input.refreshToken);
 
 		if (error) {
@@ -91,17 +95,19 @@ export class AuthController {
 	@Public()
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Session revoked" })
-	async logout(@Body() input: RefreshTokenInput): Promise<void> {
+	async logout(
+		@Body({ schema: RefreshTokenInput }) input: RefreshTokenInput,
+	): Promise<void> {
 		await this.service.logout(input.refreshToken);
 	}
 
 	@Get("me")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: MeOutput,
+		schema: MeOutput,
 		description: "The currently authenticated admin",
 	})
-	@ApiUnauthorizedResponse({ type: ErrorOutput.Output })
+	@ApiUnauthorizedResponse({ standardSchema: ErrorOutput })
 	async me(@CurrentAdmin() admin: AuthenticatedAdmin): Promise<MeOutput> {
 		const [error, me] = await this.service.me(admin.id);
 
@@ -116,7 +122,9 @@ export class AuthController {
 	@Public()
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Password set from an invite token" })
-	async setPassword(@Body() input: SetPasswordInput): Promise<void> {
+	async setPassword(
+		@Body({ schema: SetPasswordInput }) input: SetPasswordInput,
+	): Promise<void> {
 		const [error] = await this.service.setPassword(input.token, input.password);
 
 		if (error) {
@@ -127,7 +135,9 @@ export class AuthController {
 	@Post("invite/resend")
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Invite email re-sent" })
-	async resendInvite(@Body() input: ResendInviteInput): Promise<void> {
+	async resendInvite(
+		@Body({ schema: ResendInviteInput }) input: ResendInviteInput,
+	): Promise<void> {
 		const [error] = await this.service.sendInvite(input.adminId);
 
 		if (error) {
@@ -147,7 +157,9 @@ export class AuthController {
 	@ApiNoContentResponse({
 		description: "A reset email is sent when the account exists",
 	})
-	async requestReset(@Body() input: RequestResetInput): Promise<void> {
+	async requestReset(
+		@Body({ schema: RequestResetInput }) input: RequestResetInput,
+	): Promise<void> {
 		await this.service.requestReset(input.email);
 	}
 
@@ -155,7 +167,9 @@ export class AuthController {
 	@Public()
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Password reset from a reset token" })
-	async confirmReset(@Body() input: ConfirmResetInput): Promise<void> {
+	async confirmReset(
+		@Body({ schema: ConfirmResetInput }) input: ConfirmResetInput,
+	): Promise<void> {
 		const [error] = await this.service.confirmReset(
 			input.token,
 			input.password,

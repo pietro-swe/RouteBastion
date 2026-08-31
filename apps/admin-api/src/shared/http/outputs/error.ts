@@ -1,8 +1,8 @@
-import { createZodDto } from "nestjs-zod";
-import z from "zod";
+import { z } from "zod";
 
-const schema = z.object({
+export const errorOutputSchema = z.object({
 	error: z.string(),
 });
 
-export class ErrorOutput extends createZodDto(schema) {}
+export const ErrorOutput = errorOutputSchema;
+export type ErrorOutput = z.infer<typeof errorOutputSchema>;

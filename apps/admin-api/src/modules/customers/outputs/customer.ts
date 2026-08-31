@@ -1,4 +1,5 @@
 import { customerOutputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class CustomerOutput extends createZodDto(customerOutputSchema) {}
+export const CustomerOutput = customerOutputSchema;
+export type CustomerOutput = z.infer<typeof customerOutputSchema>;

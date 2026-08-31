@@ -23,6 +23,13 @@ import { TokenStore } from "./stores/token.store";
 		EmailModule,
 		JwtModule.register({}),
 		ThrottlerModule.forRootAsync({
+			// @nestjs/throttler types `imports` through
+			// `Pick<ModuleMetadata, 'imports'>`, importing ModuleMetadata from
+			// the "@nestjs/common/interfaces" subpath. Nest 12's ESM exports map
+			// no longer resolves that directory, so ModuleMetadata degrades to
+			// `any` and the property stops being optional. CacheModule is
+			// @Global(), so naming it here is a no-op at runtime.
+			imports: [CacheModule],
 			inject: [REDIS],
 			useFactory: (redis: Redis) => ({
 				throttlers: [{ ttl: seconds(60), limit: 1000 }],

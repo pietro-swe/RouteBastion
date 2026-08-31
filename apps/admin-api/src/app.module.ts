@@ -4,12 +4,17 @@ import { AuthModule } from "@Modules/auth/auth.module";
 import { CustomersModule } from "@Modules/customers/customers.module";
 import { HealthModule } from "@Modules/health/health.module";
 import { DatabaseModule } from "@Modules/infra/database/database.module";
-import { ZodExceptionFilter } from "@Modules/infra/http/filters/zod-exception.filter";
+import { SchemaValidationException } from "@Modules/infra/http/exceptions/schema.exception";
+import { SchemaExceptionFilter } from "@Modules/infra/http/filters/schema-exception.filter";
+import { SchemaSerializerInterceptor } from "@Modules/infra/http/interceptors/schema-serializer.interceptor";
 import { ProvidersModule } from "@Modules/providers/providers.module";
-import { Module } from "@nestjs/common";
+import {
+	HttpStatus,
+	Module,
+	StandardSchemaValidationPipe,
+} from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
-import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
 import env from "./modules/config/env";
 
 @Module({
@@ -30,15 +35,21 @@ import env from "./modules/config/env";
 	providers: [
 		{
 			provide: APP_PIPE,
-			useClass: ZodValidationPipe,
+			// The pipe defaults to 400; this API has always answered 422 for a
+			// payload that fails its schema, and the e2e suite pins that.
+			useFactory: () =>
+				new StandardSchemaValidationPipe({
+					errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+					exceptionFactory: (issues) => new SchemaValidationException(issues),
+				}),
 		},
 		{
 			provide: APP_INTERCEPTOR,
-			useClass: ZodSerializerInterceptor,
+			useClass: SchemaSerializerInterceptor,
 		},
 		{
 			provide: APP_FILTER,
-			useClass: ZodExceptionFilter,
+			useClass: SchemaExceptionFilter,
 		},
 	],
 })

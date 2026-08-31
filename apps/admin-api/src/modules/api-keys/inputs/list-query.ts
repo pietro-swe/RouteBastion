@@ -1,4 +1,5 @@
 import { listApiKeysQuerySchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class ListApiKeysQuery extends createZodDto(listApiKeysQuerySchema) {}
+export const ListApiKeysQuery = listApiKeysQuerySchema;
+export type ListApiKeysQuery = z.infer<typeof listApiKeysQuerySchema>;

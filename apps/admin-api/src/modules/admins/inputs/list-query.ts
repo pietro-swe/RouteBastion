@@ -1,4 +1,5 @@
 import { listAdminsQuerySchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class ListAdminsQuery extends createZodDto(listAdminsQuerySchema) {}
+export const ListAdminsQuery = listAdminsQuerySchema;
+export type ListAdminsQuery = z.infer<typeof listAdminsQuerySchema>;

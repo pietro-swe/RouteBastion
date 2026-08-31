@@ -1,5 +1,6 @@
 import { AlreadyExistsException } from "@Shared/exceptions/already-exists.exception";
 import { NotFoundException as DomainNotFoundException } from "@Shared/exceptions/not-found.exception";
+import { SchemaResponse } from "@Shared/http/decorators/schema-response";
 import { ErrorOutput } from "@Shared/http/outputs/error";
 import {
 	BadRequestException,
@@ -24,7 +25,6 @@ import {
 	ApiNotFoundResponse,
 	ApiTags,
 } from "@nestjs/swagger";
-import { ZodResponse } from "nestjs-zod";
 import { CreateProviderInput } from "./inputs/create";
 import { ListProvidersQuery } from "./inputs/list-query";
 import { UpdateProviderInput } from "./inputs/update";
@@ -39,20 +39,22 @@ export class ProvidersController {
 	constructor(private readonly service: ProvidersService) {}
 
 	@Post()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.CREATED,
-		type: ProviderOutput,
+		schema: ProviderOutput,
 		description: "Successfully created a new provider",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "A provider with the provided name already exists",
 	})
 	@ApiBadRequestResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "A referenced lookup id does not exist",
 	})
-	async create(@Body() input: CreateProviderInput): Promise<ProviderOutput> {
+	async create(
+		@Body({ schema: CreateProviderInput }) input: CreateProviderInput,
+	): Promise<ProviderOutput> {
 		const [error, output] = await this.service.create(input);
 
 		if (error) {
@@ -66,9 +68,9 @@ export class ProvidersController {
 	// them to render, so serving them separately would only buy the UI four
 	// round trips instead of one.
 	@Get("reference-data")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ReferenceDataOutput,
+		schema: ReferenceDataOutput,
 		description:
 			"Lookup rows the provider form draws from: communication methods, adapters, price types and security certificates",
 	})
@@ -77,36 +79,38 @@ export class ProvidersController {
 	}
 
 	@Get()
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ListProvidersOutput,
+		schema: ListProvidersOutput,
 		description: "Paginated list of providers",
 	})
-	async list(@Query() query: ListProvidersQuery): Promise<ListProvidersOutput> {
+	async list(
+		@Query({ schema: ListProvidersQuery }) query: ListProvidersQuery,
+	): Promise<ListProvidersOutput> {
 		return this.service.list(query);
 	}
 
 	@Put(":id")
-	@ZodResponse({
+	@SchemaResponse({
 		status: HttpStatus.OK,
-		type: ProviderOutput,
+		schema: ProviderOutput,
 		description: "Successfully updated the provider",
 	})
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No provider found with the provided ID",
 	})
 	@ApiConflictResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "A provider with the provided name already exists",
 	})
 	@ApiBadRequestResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "A referenced lookup id does not exist",
 	})
 	async update(
 		@Param("id", ParseUUIDPipe) id: string,
-		@Body() input: UpdateProviderInput,
+		@Body({ schema: UpdateProviderInput }) input: UpdateProviderInput,
 	): Promise<ProviderOutput> {
 		const [error, output] = await this.service.update(id, input);
 
@@ -121,7 +125,7 @@ export class ProvidersController {
 	@HttpCode(HttpStatus.NO_CONTENT)
 	@ApiNoContentResponse({ description: "Successfully deleted the provider" })
 	@ApiNotFoundResponse({
-		type: ErrorOutput.Output,
+		standardSchema: ErrorOutput,
 		description: "No provider found with the provided ID",
 	})
 	async delete(@Param("id", ParseUUIDPipe) id: string): Promise<void> {

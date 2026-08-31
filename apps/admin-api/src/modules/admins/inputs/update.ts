@@ -1,4 +1,5 @@
 import { updateAdminInputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class UpdateAdminInput extends createZodDto(updateAdminInputSchema) {}
+export const UpdateAdminInput = updateAdminInputSchema;
+export type UpdateAdminInput = z.infer<typeof updateAdminInputSchema>;

@@ -1,6 +1,5 @@
 import { referenceDataOutputSchema } from "@route-bastion/contracts";
-import { createZodDto } from "nestjs-zod";
+import type { z } from "zod";
 
-export class ReferenceDataOutput extends createZodDto(
-	referenceDataOutputSchema,
-) {}
+export const ReferenceDataOutput = referenceDataOutputSchema;
+export type ReferenceDataOutput = z.infer<typeof referenceDataOutputSchema>;

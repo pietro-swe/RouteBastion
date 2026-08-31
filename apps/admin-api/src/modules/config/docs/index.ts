@@ -1,6 +1,24 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import { cleanupOpenApiDoc } from "nestjs-zod";
+import {
+	DocumentBuilder,
+	SwaggerDocumentOptions,
+	SwaggerModule,
+} from "@nestjs/swagger";
+import { createSchema } from "zod-openapi";
+
+// Nest hands raw Standard Schemas to this converter and merges whatever
+// components come back into the document. zod-openapi already returns the
+// { schema, components } pair in the shape Nest expects.
+const documentOptions: SwaggerDocumentOptions = {
+	standardSchemaConverter: (schema, { schemaType }) => {
+		const converted = createSchema(schema as never, {
+			io: schemaType,
+			openapiVersion: "3.0.0",
+		});
+
+		return { schema: converted.schema, components: converted.components };
+	},
+};
 
 export function init(app: NestFastifyApplication) {
 	const config = new DocumentBuilder()
@@ -18,7 +36,9 @@ export function init(app: NestFastifyApplication) {
 		.addTag("health")
 		.build();
 
-	const documentFactory = () => SwaggerModule.createDocument(app, config);
-
-	SwaggerModule.setup("api/docs", app, cleanupOpenApiDoc(documentFactory()));
+	SwaggerModule.setup(
+		"api/docs",
+		app,
+		SwaggerModule.createDocument(app, config, documentOptions),
+	);
 }
