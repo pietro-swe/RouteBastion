@@ -2,6 +2,7 @@ import {
 	Injectable,
 	StandardSchemaSerializerInterceptor,
 } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { SchemaSerializationException } from "../exceptions/schema.exception";
 
@@ -13,6 +14,13 @@ import { SchemaSerializationException } from "../exceptions/schema.exception";
  */
 @Injectable()
 export class SchemaSerializerInterceptor extends StandardSchemaSerializerInterceptor {
+	// The base class injects the reflector through the internal "Reflector"
+	// string alias, and parameter decorators do not survive subclassing, so the
+	// constructor has to be restated here for Nest to resolve it.
+	constructor(reflector: Reflector) {
+		super(reflector);
+	}
+
 	override async transformToPlain(
 		plainOrClass: unknown,
 		schema: StandardSchemaV1,
