@@ -1,5 +1,5 @@
 import { meOutputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const MeOutput = meOutputSchema;
+export const MeOutput = z.compile(meOutputSchema);
 export type MeOutput = z.infer<typeof meOutputSchema>;

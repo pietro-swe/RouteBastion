@@ -1,5 +1,5 @@
 import { createProviderInputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const CreateProviderInput = createProviderInputSchema;
+export const CreateProviderInput = z.compile(createProviderInputSchema);
 export type CreateProviderInput = z.infer<typeof createProviderInputSchema>;

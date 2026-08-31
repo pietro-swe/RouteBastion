@@ -1,5 +1,5 @@
 import { loginInputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const LoginInput = loginInputSchema;
+export const LoginInput = z.compile(loginInputSchema);
 export type LoginInput = z.infer<typeof loginInputSchema>;

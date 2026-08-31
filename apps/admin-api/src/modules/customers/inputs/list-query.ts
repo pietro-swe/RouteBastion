@@ -1,5 +1,5 @@
 import { listCustomersQuerySchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const ListCustomersQuery = listCustomersQuerySchema;
+export const ListCustomersQuery = z.compile(listCustomersQuerySchema);
 export type ListCustomersQuery = z.infer<typeof listCustomersQuerySchema>;

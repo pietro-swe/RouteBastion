@@ -1,5 +1,5 @@
 import { setPasswordInputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const SetPasswordInput = setPasswordInputSchema;
+export const SetPasswordInput = z.compile(setPasswordInputSchema);
 export type SetPasswordInput = z.infer<typeof setPasswordInputSchema>;

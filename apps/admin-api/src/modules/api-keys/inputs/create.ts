@@ -1,5 +1,5 @@
 import { createApiKeyInputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const CreateApiKeyInput = createApiKeyInputSchema;
+export const CreateApiKeyInput = z.compile(createApiKeyInputSchema);
 export type CreateApiKeyInput = z.infer<typeof createApiKeyInputSchema>;

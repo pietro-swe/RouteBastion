@@ -1,5 +1,5 @@
 import { adminOutputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const AdminOutput = adminOutputSchema;
+export const AdminOutput = z.compile(adminOutputSchema);
 export type AdminOutput = z.infer<typeof adminOutputSchema>;

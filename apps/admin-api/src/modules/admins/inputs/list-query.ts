@@ -1,5 +1,5 @@
 import { listAdminsQuerySchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const ListAdminsQuery = listAdminsQuerySchema;
+export const ListAdminsQuery = z.compile(listAdminsQuerySchema);
 export type ListAdminsQuery = z.infer<typeof listAdminsQuerySchema>;

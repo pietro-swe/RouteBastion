@@ -1,5 +1,5 @@
 import { confirmResetInputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const ConfirmResetInput = confirmResetInputSchema;
+export const ConfirmResetInput = z.compile(confirmResetInputSchema);
 export type ConfirmResetInput = z.infer<typeof confirmResetInputSchema>;

@@ -1,5 +1,5 @@
 import { referenceDataOutputSchema } from "@route-bastion/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 
-export const ReferenceDataOutput = referenceDataOutputSchema;
+export const ReferenceDataOutput = z.compile(referenceDataOutputSchema);
 export type ReferenceDataOutput = z.infer<typeof referenceDataOutputSchema>;
