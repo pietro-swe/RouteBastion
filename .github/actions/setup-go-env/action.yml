@@ -1,0 +1,17 @@
+name: Set up the Go toolchain
+description: Installs the pinned Go and restores the build and module caches.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the pinned Go version
+      id: tools
+      shell: bash
+      run: sed -n 's/^go = "\(.*\)"/go=\1/p' mise.toml >> "$GITHUB_OUTPUT"
+
+    # setup-go caches ~/go/pkg/mod and ~/.cache/go-build on its own, keyed on
+    # the go.sum named below.
+    - uses: actions/setup-go@v7
+      with:
+        go-version: ${{ steps.tools.outputs.go }}
+        cache-dependency-path: apps/broker/go.sum

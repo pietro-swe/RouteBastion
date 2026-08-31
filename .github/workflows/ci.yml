@@ -1,0 +1,258 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A new push to a PR makes the run in flight obsolete. Runs on main are kept,
+# so the history of what passed there stays complete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Every job below is conditional on this one. Filtering here rather than with
+  # `on.pull_request.paths` is deliberate: a path-filtered workflow does not run
+  # at all, so a required check would stay pending forever and block the merge.
+  # A conditional job is reported as skipped, which branch protection accepts.
+  changes:
+    name: Detect changed projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      broker: ${{ steps.filter.outputs.broker }}
+      proto: ${{ steps.filter.outputs.proto }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      admin_api: ${{ steps.filter.outputs.admin_api }}
+      admin_ui: ${{ steps.filter.outputs.admin_ui }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          # The filters encode how the projects actually depend on each other:
+          # both apps consume contracts' dist/, and apps/packages/proto is read
+          # by admin-api at runtime (via the src/proto symlink) while the broker
+          # carries generated Go for it. A change to the pipeline itself runs
+          # everything, so it gets validated against all three projects.
+          filters: |
+            shared: &shared
+              - '.github/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'biome.json'
+              - 'mise.toml'
+            contracts:
+              - *shared
+              - 'apps/packages/contracts/**'
+            admin_api:
+              - *shared
+              - 'apps/admin-api/**'
+              - 'apps/packages/contracts/**'
+              - 'apps/packages/proto/**'
+            admin_ui:
+              - *shared
+              - 'apps/admin-ui/**'
+              - 'apps/packages/contracts/**'
+            broker:
+              - '.github/**'
+              - 'mise.toml'
+              - 'apps/broker/**'
+              - 'apps/packages/proto/**'
+            proto:
+              - '.github/**'
+              - 'apps/packages/proto/**'
+
+  broker:
+    name: Broker (Go)
+    needs: changes
+    if: needs.changes.outputs.broker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/broker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go-env
+
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.2
+          working-directory: apps/broker
+
+      - name: Build
+        run: go build ./...
+
+      # -shuffle=on catches tests that only pass in declaration order.
+      - name: Test
+        run: go test -race -shuffle=on ./...
+
+  proto:
+    name: Proto (buf)
+    needs: changes
+    if: needs.changes.outputs.proto == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/packages/proto
+    steps:
+      - uses: actions/checkout@v7
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lint
+        run: buf lint
+
+      - name: Check formatting
+        run: buf format --diff --exit-code
+
+      # The broker and admin-api are separate deployables that speak these
+      # contracts, so one can be rolled out before the other.
+      - name: Check for breaking changes
+        if: github.event_name == 'pull_request'
+        run: >-
+          buf breaking --against
+          'https://github.com/${{ github.repository }}.git#branch=main,subdir=apps/packages/proto'
+
+  contracts:
+    name: Contracts (TS)
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-env
+        with:
+          filter: --filter @route-bastion/contracts...
+
+      - name: Lint and format
+        run: ./node_modules/.bin/biome check apps/packages/contracts
+
+      - name: Type-check
+        run: pnpm --filter @route-bastion/contracts type-check
+
+      - name: Test
+        run: pnpm --filter @route-bastion/contracts test
+
+  admin-api:
+    name: Admin API (NestJS)
+    needs: changes
+    if: needs.changes.outputs.admin_api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-env
+        with:
+          filter: --filter admin-api...
+
+      - name: Lint and format
+        run: ./node_modules/.bin/biome check apps/admin-api
+
+      # TypeScript 7. Runs before the build so a type error fails in seconds
+      # rather than after the whole SWC pipeline.
+      - name: Type-check
+        run: pnpm --filter admin-api type-check
+
+      - name: Test
+        run: pnpm --filter admin-api test
+
+      # Catches a Drizzle schema edited without a matching migration. Reads the
+      # schema files only - no database needed.
+      - name: Check for uncommitted migrations
+        working-directory: apps/admin-api
+        run: |
+          pnpm exec drizzle-kit generate
+          git diff --exit-code -- drizzle
+
+      # Kept even though type-check already ran: this is what proves the SWC
+      # output and the copied .proto/.lua assets still line up.
+      - name: Build
+        run: pnpm --filter admin-api build
+
+  admin-api-e2e:
+    name: Admin API e2e
+    needs: changes
+    if: needs.changes.outputs.admin_api == 'true'
+    runs-on: ubuntu-latest
+    # The suite runs its files serially and allows 120s per hook, so it is the
+    # critical path of the whole pipeline.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-env
+        with:
+          filter: --filter admin-api...
+
+      # testcontainers would pull these one at a time, inside the setup hook.
+      - name: Pre-pull the container images
+        run: |
+          docker pull --quiet postgres:18 &
+          docker pull --quiet redis:7 &
+          wait
+
+      # No secrets required: test/e2e/setup-env.ts synthesises its own.
+      - name: Test
+        run: pnpm --filter admin-api test:e2e
+
+  admin-ui:
+    name: Admin UI (Vue)
+    needs: changes
+    if: needs.changes.outputs.admin_ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-env
+        with:
+          filter: --filter admin-ui...
+
+      - name: Lint and format
+        run: ./node_modules/.bin/biome check apps/admin-ui
+
+      # vue-tsc, not TypeScript 7: type-checking .vue templates needs the
+      # compiler's programmatic API, which TS 7.0 does not yet expose. Revisit
+      # once vue-tsc ships a native-compatible build on 7.1.
+      - name: Type-check
+        run: pnpm --filter admin-ui type-check
+
+      - name: Test
+        run: pnpm --filter admin-ui test
+
+      - name: Build
+        run: pnpm --filter admin-ui build-only
+
+  # The single required status check. Skipped jobs pass, which is what lets the
+  # path filtering above coexist with branch protection.
+  ci:
+    name: CI
+    if: always()
+    needs:
+      - changes
+      - broker
+      - proto
+      - contracts
+      - admin-api
+      - admin-api-e2e
+      - admin-ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify that every job that ran succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "At least one required job did not succeed." >&2
+          exit 1
