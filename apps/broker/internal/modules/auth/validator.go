@@ -16,9 +16,9 @@ const (
 )
 
 type Result struct {
-	Status     Status
 	CustomerID string
 	APIKeyID   string
+	Status     Status
 }
 
 // KeyValidator validates a RouteBastion API key against admin-api, the

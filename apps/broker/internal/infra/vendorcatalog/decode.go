@@ -45,9 +45,9 @@ var (
 // purpose: the envelope is decoded strictly, but its entries are not, so they
 // cannot be decoded in the same pass.
 type wireEnvelope struct {
-	Version     int             `json:"version"`
 	PublishedAt time.Time       `json:"publishedAt"`
 	Vendors     json.RawMessage `json:"vendors"`
+	Version     int             `json:"version"`
 }
 
 // wireVendor mirrors one entry of the published `vendors` array.
@@ -56,19 +56,19 @@ type wireEnvelope struct {
 // costs nothing) while an absent price would silently win the price weight —
 // the two must not decode to the same value (VCAT-08).
 type wireVendor struct {
-	ID                     string   `json:"id"`
-	Name                   string   `json:"name"`
+	Price                  *float64 `json:"price"`
+	PriceType              string   `json:"priceType"`
 	Adapter                string   `json:"adapter"`
 	ConnectionMethod       string   `json:"connectionMethod"`
 	ConnectionURL          string   `json:"connectionUrl"`
-	SupportsAsync          bool     `json:"supportsAsync"`
-	SupportsTextualAddress bool     `json:"supportsTextualAddress"`
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	SecurityCertificates   []string `json:"securityCertificates"`
 	MaxSyncWaypoints       int64    `json:"maxSyncWaypoints"`
 	MaxAsyncWaypoints      int64    `json:"maxAsyncWaypoints"`
-	PriceType              string   `json:"priceType"`
-	Price                  *float64 `json:"price"`
 	SLA                    float64  `json:"sla"`
-	SecurityCertificates   []string `json:"securityCertificates"`
+	SupportsAsync          bool     `json:"supportsAsync"`
+	SupportsTextualAddress bool     `json:"supportsTextualAddress"`
 }
 
 // catalogue is one decoded generation of the published catalogue.

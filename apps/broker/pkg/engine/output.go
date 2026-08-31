@@ -5,6 +5,6 @@ type SelectVendorSyncOutput struct {
 }
 
 type SelectVendorAsyncOutput struct {
-	Running bool
 	RunID   string
+	Running bool
 }

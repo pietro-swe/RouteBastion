@@ -54,7 +54,7 @@ func (c *GoogleRoutesClient) OptimizeSync(
 	if err != nil {
 		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleRoutes, err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 
 	ctx = metadata.AppendToOutgoingContext(ctx, routesFieldMaskHeader, routesFieldMask)
 

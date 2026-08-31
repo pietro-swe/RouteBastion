@@ -5,8 +5,8 @@ import (
 )
 
 type SafeMap[K comparable, V any] struct {
-	mu sync.RWMutex
 	m  map[K]V
+	mu sync.RWMutex
 }
 
 func NewSafeMap[K comparable, V any]() *SafeMap[K, V] {

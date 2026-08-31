@@ -68,8 +68,12 @@ func main() {
 	tracer := tracerProvider.Tracer("github.com/pietro-swe/RouteBastion/apps/broker")
 
 	defer func() {
-		exporter.Shutdown(ctx)
-		tracerProvider.Shutdown(ctx)
+		if err := exporter.Shutdown(ctx); err != nil {
+			log.Printf("[Broker] failed to shut down exporter: %v", err)
+		}
+		if err := tracerProvider.Shutdown(ctx); err != nil {
+			log.Printf("[Broker] failed to shut down tracer provider: %v", err)
+		}
 	}()
 
 	server, grpcConn, usage, refresher := server.NewHTTPServer(config, tracer)

@@ -37,7 +37,7 @@ func (c *GoogleFleetRoutingClient) OptimizeSync(
 	if err != nil {
 		return shared.RouteOutput{}, newVendorCallError(AdapterGoogleFleetRouting, err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 
 	result, err := client.OptimizeTours(ctx, req)
 	if err != nil {

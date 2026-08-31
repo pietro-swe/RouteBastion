@@ -76,20 +76,19 @@ func (r *redisReader) Get(ctx context.Context, key string) (string, error) {
 // the previous generation in place (VCAT-11) rather than spend ten seconds
 // discovering the same thing.
 type RedisSource struct {
-	reader     CatalogueReader
-	key        string
-	enableFake bool
-
-	bootAttempts   int
-	bootRetryDelay time.Duration
-
-	mu     sync.Mutex
-	booted bool
+	reader CatalogueReader
+	key    string
 
 	// lastVendors is the serialized vendors array of the generation in use.
 	// The publisher guarantees it is byte-stable for identical content, so
 	// comparing it is how a real change is told from a mere republish.
 	lastVendors json.RawMessage
+
+	bootAttempts   int
+	bootRetryDelay time.Duration
+	mu             sync.Mutex
+	enableFake     bool
+	booted         bool
 }
 
 func NewRedisSource(reader CatalogueReader, key string, enableFakeVendor bool) *RedisSource {
@@ -200,7 +199,7 @@ func (s *RedisSource) readOnce(ctx context.Context) (*catalogue, error) {
 
 	decoded, err := decodeCatalogue([]byte(payload))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", err, errCatalogueUnavailable)
+		return nil, fmt.Errorf("%w: %w", err, errCatalogueUnavailable)
 	}
 	return decoded, nil
 }

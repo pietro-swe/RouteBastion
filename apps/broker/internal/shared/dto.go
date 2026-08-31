@@ -9,14 +9,13 @@ import "strconv"
 // distinguishable from one that is legitimately zero: latitude 0 is the
 // equator and longitude 0 is the Greenwich meridian.
 type Waypoint struct {
+	Latitude  *float64 `json:"latitude" binding:"omitempty,latitude"`
+	Longitude *float64 `json:"longitude" binding:"omitempty,longitude"`
+	Address   *string  `json:"address"`
+
 	// ID is the caller's own label, echoed back in the optimized order.
 	// Optional; Normalized fills it with the origin index when absent.
 	ID string `json:"id"`
-
-	Latitude  *float64 `json:"latitude" binding:"omitempty,latitude"`
-	Longitude *float64 `json:"longitude" binding:"omitempty,longitude"`
-
-	Address *string `json:"address"`
 }
 
 // Coordinates reports the waypoint's position, if it was given as one.
@@ -49,13 +48,14 @@ func (w Waypoint) IsZero() bool {
 //
 // With no End the route returns to Start.
 type RouteRequestInput struct {
-	Start Waypoint `json:"start"`
+	Start Waypoint  `json:"start"`
+	End   *Waypoint `json:"end"`
+
 	// `min=1`, not just `required`: on a slice `required` only rejects nil,
 	// so a literal `[]` would sail through. `dive` is what makes the rules
 	// on Waypoint run for each element — without it the validator stops at
 	// the slice and never inspects what is inside.
 	Intermediaries []Waypoint `json:"intermediaries" binding:"required,min=1,dive"`
-	End            *Waypoint  `json:"end"`
 }
 
 // UsesTextualAddress reports whether any waypoint was given as an address.
@@ -123,8 +123,8 @@ func defaultID(id, fallback string) string {
 // was sent. Nothing is resolved or rewritten: an address goes out as the
 // address it came in as.
 type RouteStop struct {
-	Position int      `json:"position"`
 	Waypoint Waypoint `json:"waypoint"`
+	Position int      `json:"position"`
 }
 
 // RouteOutput is the optimized route: the stops in visiting order, starting

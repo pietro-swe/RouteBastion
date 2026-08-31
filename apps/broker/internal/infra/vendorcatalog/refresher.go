@@ -36,16 +36,16 @@ type CatalogueRefresher interface {
 // back. A failed refresh is therefore a no-op on the engine's side by
 // construction — the generation in use stays in use (VCAT-11).
 type Refresher struct {
-	target   CatalogueRefresher
-	interval time.Duration
+	target CatalogueRefresher
 
 	// newTicker is the clock seam. Production hands back a real time.Ticker;
 	// a test hands back a channel it drives itself, so proving the worker's
 	// behaviour costs no wall-clock time.
 	newTicker func(time.Duration) (<-chan time.Time, func())
 
-	stop chan struct{}
-	wg   sync.WaitGroup
+	stop     chan struct{}
+	wg       sync.WaitGroup
+	interval time.Duration
 }
 
 // NewRefresher resolves the effective interval once, at construction, so the

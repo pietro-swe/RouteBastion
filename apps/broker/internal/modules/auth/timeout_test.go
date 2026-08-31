@@ -37,7 +37,6 @@ func TestWithTimeout_CompletesUnderDeadline(t *testing.T) {
 	validator := WithTimeout(inner, 50*time.Millisecond)
 
 	got, err := validator.Validate(context.Background(), "rb_token")
-
 	if err != nil {
 		t.Fatalf("unexpected error for a call under the deadline: %v", err)
 	}

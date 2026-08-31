@@ -29,10 +29,10 @@ const (
 )
 
 type AppError struct {
+	Err   error
 	Code  ErrorCode
 	Layer ErrorLayer
 	Msg   string
-	Err   error // wrapped error
 }
 
 func (e *AppError) Error() string {
