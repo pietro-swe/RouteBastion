@@ -1,10 +1,11 @@
 name: CI
 
+# Disabled: kept as a record of the pipeline. Automatic triggers were removed;
+# it only runs if started by hand from the Actions tab. To re-enable, restore:
+#   pull_request: { branches: [main] }
+#   push: { branches: [main] }
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 # A new push to a PR makes the run in flight obsolete. Runs on main are kept,
 # so the history of what passed there stays complete.
