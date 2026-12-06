@@ -1,0 +1,144 @@
+{
+  "startedAt": "2026-09-06T19:46:31.846143963Z",
+  "telemetrySeed": {
+    "google-fleet-routing": {
+      "latencyMs": 850,
+      "networkHops": null
+    },
+    "google-routes": {
+      "latencyMs": 180,
+      "networkHops": null
+    }
+  },
+  "runId": "addr-0.7",
+  "mode": "coverage",
+  "commit": "8d894785156f684411e169c97bd3e00583faca67",
+  "catalogueSha256": "75149a5b5a9aea51d4b4a5c412dd7a28f2ea54c450da7dfecdbcaac05f0b3e95",
+  "telemetrySha256": "962c5455ca1b3b445e2584c98acbe049e14c8145cc4697df8948be9bd5864262",
+  "workloadConfig": {
+    "RequiredCertificates": null,
+    "WaypointDistribution": [
+      {
+        "waypoints": 9,
+        "weight": 0.0000057209547129224926
+      },
+      {
+        "waypoints": 19,
+        "weight": 0.0000057209547129224926
+      },
+      {
+        "waypoints": 20,
+        "weight": 0.000040046682990457446
+      },
+      {
+        "waypoints": 21,
+        "weight": 0.00037186205633996203
+      },
+      {
+        "waypoints": 22,
+        "weight": 0.0019050779194031901
+      },
+      {
+        "waypoints": 23,
+        "weight": 0.0065848188745737885
+      },
+      {
+        "waypoints": 24,
+        "weight": 0.01774640151948557
+      },
+      {
+        "waypoints": 25,
+        "weight": 0.03877663104418865
+      },
+      {
+        "waypoints": 26,
+        "weight": 0.06825671067987826
+      },
+      {
+        "waypoints": 27,
+        "weight": 0.10090619922652692
+      },
+      {
+        "waypoints": 28,
+        "weight": 0.128137943660038
+      },
+      {
+        "waypoints": 29,
+        "weight": 0.13898487379573904
+      },
+      {
+        "waypoints": 30,
+        "weight": 0.1335385249090368
+      },
+      {
+        "waypoints": 31,
+        "weight": 0.11635849790613058
+      },
+      {
+        "waypoints": 32,
+        "weight": 0.09137508867479804
+      },
+      {
+        "waypoints": 33,
+        "weight": 0.06321654957779355
+      },
+      {
+        "waypoints": 34,
+        "weight": 0.04145403784983638
+      },
+      {
+        "waypoints": 35,
+        "weight": 0.02457722144671503
+      },
+      {
+        "waypoints": 36,
+        "weight": 0.014228014371038239
+      },
+      {
+        "waypoints": 37,
+        "weight": 0.007425799217373396
+      },
+      {
+        "waypoints": 38,
+        "weight": 0.0033982470994759605
+      },
+      {
+        "waypoints": 39,
+        "weight": 0.0016018673196182978
+      },
+      {
+        "waypoints": 40,
+        "weight": 0.0006922355202636216
+      },
+      {
+        "waypoints": 41,
+        "weight": 0.0002231172338039772
+      },
+      {
+        "waypoints": 42,
+        "weight": 0.00010869813954552736
+      },
+      {
+        "waypoints": 43,
+        "weight": 0.00005720954712922492
+      },
+      {
+        "waypoints": 44,
+        "weight": 0.00002288381885168997
+      }
+    ],
+    "Weights": {
+      "Price": 0.5,
+      "Latency": 0.5,
+      "NetworkHops": 0
+    },
+    "TextualAddressShare": 0.7,
+    "MinimumSLA": 0,
+    "MinWaypoints": 5,
+    "MaxWaypoints": 40,
+    "Count": 500
+  },
+  "workloadSeed": 42,
+  "policySeed": 99,
+  "repetitions": 10
+}

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "publishedAt": "2026-08-31T00:00:00.000Z",
+  "vendors": [
+    {
+      "id": "google-fleet-routing",
+      "name": "Google Route Optimization API",
+      "adapter": "google-fleet-routing",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "routeoptimization.googleapis.com",
+      "supportsAsync": false,
+      "supportsTextualAddress": false,
+      "maxSyncWaypoints": 1000,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_WAYPOINT",
+      "price": 0.01,
+      "sla": 99.9,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    },
+    {
+      "id": "google-routes",
+      "name": "Google Routes API",
+      "adapter": "google-routes",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "routes.googleapis.com",
+      "supportsAsync": false,
+      "supportsTextualAddress": true,
+      "maxSyncWaypoints": 25,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_REQUEST",
+      "price": 0.01,
+      "sla": 99.9,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    },
+    {
+      "id": "azure-maps-like",
+      "name": "Coordinate-only provider (Azure Maps shape)",
+      "adapter": "azure-maps-like",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "azure-maps-like.example",
+      "supportsAsync": false,
+      "supportsTextualAddress": false,
+      "maxSyncWaypoints": 150,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_REQUEST",
+      "price": 0.008,
+      "sla": 99.9,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    }
+  ]
+}

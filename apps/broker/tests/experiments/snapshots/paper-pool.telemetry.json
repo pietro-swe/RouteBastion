@@ -1,0 +1,4 @@
+{
+  "google-routes": { "latencyMs": 180 },
+  "google-fleet-routing": { "latencyMs": 850 }
+}

@@ -1,0 +1,5 @@
+policy,served,total,rate,ciHalfWidth,repetitions
+broker,5000,5000,1.000000,0.000000,10
+fixed:google-fleet-routing,5000,5000,1.000000,0.000000,10
+fixed:google-routes,328,5000,0.065600,0.005872,10
+random,2647,5000,0.529400,0.014066,10

@@ -1,0 +1,11 @@
+{
+  "google-routes": {
+    "latencyMs": 180
+  },
+  "google-fleet-routing": {
+    "latencyMs": 850
+  },
+  "azure-maps-like": {
+    "latencyMs": 260
+  }
+}

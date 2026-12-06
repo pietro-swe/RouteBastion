@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "publishedAt": "2026-08-31T00:00:00.000Z",
+  "vendors": [
+    {
+      "id": "google-fleet-routing",
+      "name": "Google Route Optimization API",
+      "adapter": "google-fleet-routing",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "routeoptimization.googleapis.com",
+      "supportsAsync": false,
+      "supportsTextualAddress": false,
+      "maxSyncWaypoints": 1000,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_WAYPOINT",
+      "price": 0.01,
+      "sla": 99.9,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    },
+    {
+      "id": "google-routes",
+      "name": "Google Routes API",
+      "adapter": "google-routes",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "routes.googleapis.com",
+      "supportsAsync": false,
+      "supportsTextualAddress": true,
+      "maxSyncWaypoints": 25,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_REQUEST",
+      "price": 0.01,
+      "sla": 99.9,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    },
+    {
+      "id": "self-hosted-vroom",
+      "name": "Self-hosted VROOM/OSRM with geocoder",
+      "adapter": "self-hosted-vroom",
+      "connectionMethod": "PROTOCOL_BUFFERS",
+      "connectionUrl": "self-hosted-vroom.example",
+      "supportsAsync": false,
+      "supportsTextualAddress": true,
+      "maxSyncWaypoints": 1000,
+      "maxAsyncWaypoints": 0,
+      "priceType": "PER_REQUEST",
+      "price": 0.001,
+      "sla": 99.0,
+      "securityCertificates": [
+        "ISO_IEC_27001",
+        "SOC2"
+      ]
+    }
+  ]
+}
